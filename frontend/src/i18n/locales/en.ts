@@ -148,8 +148,8 @@ export const en = {
     colors: { red: "Red", orange: "Orange", yellow: "Yellow", green: "Green", teal: "Teal", blue: "Blue", violet: "Violet", pink: "Pink" },
     widths: { thin: "Thin", normal: "Normal", thick: "Thick", bold: "Bold" },
     dashes: { solid: "Solid", dashed: "Dashed", dotted: "Dotted" },
-    kinds: { point: "point", line: "line", segment: "segment", circle: "circle", arc: "arc", polygon: "polygon", function: "function", measure: "measure" },
-    constructions: {
+    kinds: { conic: "conic", point: "point", line: "line", segment: "segment", circle: "circle", arc: "arc", polygon: "polygon", function: "function", measure: "measure" },
+    constructions: { ellipse: "Ellipse", hyperbola: "Hyperbola", parabola: "Parabola",
       free: "Free point", through_points: "Line through points", between_points: "Segment between points", midpoint: "Midpoint",
       center_through_point: "Circle", center_radius: "Circle (radius from slider)", parallel_through: "Parallel line", perpendicular_through: "Perpendicular line",
       intersection_ll: "Intersection (line∩line)", intersection_lc: "Intersection (line∩circle)", intersection_cc: "Intersection (circle∩circle)",

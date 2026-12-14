@@ -427,3 +427,19 @@ def test_tangent_object_is_a_line() -> None:
     )
     assert obj.kind == "line"
     assert obj.definition.type == "tangent_pc"
+
+
+def test_conic_script_and_json_roundtrip() -> None:
+    fixture = json.loads((FIXTURES_DIR / "conics.json").read_text())
+    document, values = evaluate_script(fixture["script"], document_id="conics", title="Conics")
+    assert document.objects == GeometryDocument.model_validate(fixture["document"]).objects
+    assert geometry_document_from_json(geometry_document_to_json(document)) == document
+    assert_nested_close(dump_values(values), fixture["initialValues"])
+
+
+@pytest.mark.parametrize("invalid", [True, "1", float("inf"), float("nan"), 1e10, 0])
+def test_conic_rejects_invalid_json_dimension(invalid: object) -> None:
+    fixture = json.loads((FIXTURES_DIR / "conics.json").read_text())
+    fixture["document"]["objects"][0]["definition"]["a"] = invalid
+    with pytest.raises(ValidationError):
+        GeometryDocument.model_validate(fixture["document"])

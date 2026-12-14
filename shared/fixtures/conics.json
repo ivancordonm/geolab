@@ -1,0 +1,82 @@
+{
+  "script": "e = Ellipse(1, -2, 3, 2, 90)\nh = Hyperbola(-1, 2, 2, 1, -90)\np = Parabola(2, 3, 1, 30)\n",
+  "document": {
+    "schemaVersion": 1,
+    "id": "conics",
+    "title": "Conics",
+    "objects": [
+      {
+        "id": "e",
+        "label": "e",
+        "visible": true,
+        "kind": "conic",
+        "definition": {
+          "type": "ellipse",
+          "x": 1,
+          "y": -2,
+          "a": 3,
+          "b": 2,
+          "degrees": 90
+        }
+      },
+      {
+        "id": "h",
+        "label": "h",
+        "visible": true,
+        "kind": "conic",
+        "definition": {
+          "type": "hyperbola",
+          "x": -1,
+          "y": 2,
+          "a": 2,
+          "b": 1,
+          "degrees": -90
+        }
+      },
+      {
+        "id": "p",
+        "label": "p",
+        "visible": true,
+        "kind": "conic",
+        "definition": {
+          "type": "parabola",
+          "x": 2,
+          "y": 3,
+          "p": 1,
+          "degrees": 30
+        }
+      }
+    ]
+  },
+  "initialValues": {
+    "e": {
+      "type": "conic",
+      "family": "ellipse",
+      "x": 1,
+      "y": -2,
+      "a": 3,
+      "b": 2,
+      "dx": 0,
+      "dy": 1
+    },
+    "h": {
+      "type": "conic",
+      "family": "hyperbola",
+      "x": -1,
+      "y": 2,
+      "a": 2,
+      "b": 1,
+      "dx": 0,
+      "dy": -1
+    },
+    "p": {
+      "type": "conic",
+      "family": "parabola",
+      "x": 2,
+      "y": 3,
+      "p": 1,
+      "dx": 0.8660254037844386,
+      "dy": 0.5
+    }
+  }
+}

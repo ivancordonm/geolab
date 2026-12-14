@@ -26,6 +26,27 @@ code validates and applies it**.
 - Deterministic tool discovery/execution over REST and a stateless MCP
   Streamable HTTP endpoint with SVG/PNG/JSON export and a geometry widget.
 
+## Plane conics
+
+Enter one command in the Objects panel or paste these lines in the script editor:
+
+```text
+e = Ellipse(1, -2, 3, 2, 90)
+h = Hyperbola(-1, 2, 2, 1, -90)
+p = Parabola(2, 3, 1, 30)
+```
+
+The first two numbers locate the center (ellipse or hyperbola) or vertex
+(parabola). The last is the counterclockwise rotation in degrees from +x.
+In local coordinates (u, v), the middle arguments are:
+
+- Ellipse: a, b for (u/a)² + (v/b)² = 1. Equal axes are allowed.
+- Hyperbola: a, b for (u/a)² − (v/b)² = 1.
+- Parabola: focal distance p for v² = 4pu, opening along +u.
+
+All arguments are finite numbers of magnitude at most 1e9; a, b and p
+must be at least 1e-9. Use the rotation to reverse the opening direction.
+
 ## Architecture
 
 ```text

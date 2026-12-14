@@ -1,7 +1,7 @@
 export const GEOMETRY_SCHEMA_VERSION = 1 as const;
 
 export type GeometryObjectId = string;
-export type GeometryKind = "point" | "line" | "segment" | "circle" | "polygon" | "arc" | "function" | "slider" | "measure";
+export type GeometryKind = "point" | "line" | "segment" | "circle" | "polygon" | "arc" | "conic" | "function" | "slider" | "measure";
 
 export type StrokeDash = "solid" | "dashed" | "dotted";
 
@@ -206,6 +206,15 @@ export interface Arc extends GeometryObjectBase {
   definition: { type: "arc_through_points"; pointA: GeometryObjectId; pointMid: GeometryObjectId; pointB: GeometryObjectId };
 }
 
+/** (x, y) is the center or vertex. Degrees rotate the local +u axis counterclockwise. */
+export interface Conic extends GeometryObjectBase {
+  kind: "conic";
+  definition: { x: number; y: number; degrees: number } & (
+    | { type: "ellipse" | "hyperbola"; a: number; b: number }
+    | { type: "parabola"; p: number }
+  );
+}
+
 export interface FunctionGraph extends GeometryObjectBase {
   kind: "function";
   definition: { type: "function_expression"; expression: string };
@@ -289,6 +298,7 @@ export type GeometryObject =
   | RotatedObject<"circle">
   | RotatedObject<"polygon">
   | Arc
+  | Conic
   | FunctionGraph
   | Polygon
   | Slider
@@ -370,6 +380,18 @@ export interface PolygonValue {
   vertices: { x: number; y: number }[];
 }
 
+/** (dx, dy) is the unit direction of +u. For a parabola v² = 4pu. */
+export type ConicValue = {
+  type: "conic";
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+} & (
+  | { family: "ellipse" | "hyperbola"; a: number; b: number }
+  | { family: "parabola"; p: number }
+);
+
 export interface FunctionValue {
   type: "function";
   expression: string;
@@ -387,6 +409,7 @@ export type EvaluatedValue =
   | CircleValue
   | ArcValue
   | PolygonValue
+  | ConicValue
   | FunctionValue
   | ScalarValue
   | UndefinedValue;

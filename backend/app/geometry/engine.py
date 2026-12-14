@@ -14,6 +14,10 @@ from app.geometry.models import (
     CircleByCenterPointDefinition,
     CircleByCenterRadiusDefinition,
     CircleValue,
+    CentralConicDefinition,
+    CentralConicValue,
+    ParabolaDefinition,
+    ParabolaValue,
     CircumscribedDefinition,
     Coordinate,
     DistanceMeasureDefinition,
@@ -133,7 +137,7 @@ def get_parent_ids(obj: GeometryObject) -> list[str]:
         return [definition.object_id, definition.center]
     if isinstance(definition, ArcThroughPointsDefinition):
         return [definition.point_a, definition.point_mid, definition.point_b]
-    if isinstance(definition, FunctionExpressionDefinition):
+    if isinstance(definition, (FunctionExpressionDefinition, CentralConicDefinition, ParabolaDefinition)):
         return []
     # ─── Polygons ────────────────────────────────────────────────────────────
     if isinstance(definition, PolygonDefinition):
@@ -758,6 +762,18 @@ class GeometryGraph:
                 start=Coordinate(x=_clean_zero(point_a.x), y=_clean_zero(point_a.y)),
                 mid=Coordinate(x=_clean_zero(point_mid.x), y=_clean_zero(point_mid.y)),
                 end=Coordinate(x=_clean_zero(point_b.x), y=_clean_zero(point_b.y)),
+            )
+
+        if isinstance(definition, (CentralConicDefinition, ParabolaDefinition)):
+            angle = definition.degrees % 360
+            radians = angle * pi / 180
+            dx = 0.0 if angle in (90, 270) else cos(radians)
+            dy = 0.0 if angle in (0, 180) else sin(radians)
+            if isinstance(definition, ParabolaDefinition):
+                return ParabolaValue(x=definition.x, y=definition.y, dx=dx, dy=dy, p=definition.p)
+            return CentralConicValue(
+                family=definition.type, x=definition.x, y=definition.y,
+                dx=dx, dy=dy, a=definition.a, b=definition.b,
             )
 
         if isinstance(definition, FunctionExpressionDefinition):

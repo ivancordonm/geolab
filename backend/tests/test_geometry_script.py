@@ -833,3 +833,30 @@ def test_tangent_command_rejects_bad_selector_names_tangent() -> None:
     assert error_info.value.diagnostic.code == "expected_selector"
     assert "Tangent" in error_info.value.diagnostic.message
     assert "Intersection" not in error_info.value.diagnostic.message
+
+
+@pytest.mark.parametrize("command,field", [
+    ("Ellipse(0,0,0,1,0)", "a"),
+    ("Hyperbola(0,0,1,-1,0)", "b"),
+    ("Parabola(0,0,1e-10,0)", "p"),
+    ("Ellipse(1e10,0,1,1,0)", "x"),
+    ("Parabola(0,0,1,-1e10)", "degrees"),
+])
+def test_invalid_conic_parameters(command: str, field: str) -> None:
+    with pytest.raises(ConstructionScriptError) as error:
+        evaluate_script(command)
+    diagnostic = error.value.diagnostic
+    assert diagnostic.code == "invalid_conic"
+    assert f"{field}:" in diagnostic.message
+
+
+def test_conic_rotation_wraps_and_equal_ellipse_axes_are_valid() -> None:
+    _, values = evaluate_script("e = Ellipse(0,0,1,1,450)")
+    assert values["e"].dx == pytest.approx(0)
+    assert values["e"].dy == pytest.approx(1)
+
+
+def test_conic_requires_explicit_degrees() -> None:
+    with pytest.raises(ConstructionScriptError) as error:
+        evaluate_script("Parabola(0,0,1)")
+    assert error.value.diagnostic.code == "invalid_arity"

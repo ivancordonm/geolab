@@ -98,7 +98,7 @@ function validateDocument(value: unknown): GeometryDocument {
       !isRecord(object) ||
       typeof object.id !== "string" ||
       typeof object.label !== "string" ||
-      !["point", "line", "segment", "circle", "polygon", "arc", "function", "slider", "measure"].includes(String(object.kind)) ||
+      !["point", "line", "segment", "circle", "polygon", "arc", "conic", "function", "slider", "measure"].includes(String(object.kind)) ||
       typeof object.visible !== "boolean" ||
       !isRecord(object.definition)
     ) {
@@ -236,6 +236,14 @@ function objectToScript(
       return `${variable} = Rotation(${reference(object.definition.object ?? object.definition.point!)}, ${reference(object.definition.center)}, ${formatNumber(object.definition.degrees)})`;
     case "arc_through_points":
       return `${variable} = Arc(${reference(object.definition.pointA)}, ${reference(object.definition.pointMid)}, ${reference(object.definition.pointB)})`;
+    case "ellipse":
+    case "hyperbola":
+    case "parabola": {
+      const def = object.definition;
+      const command = { ellipse: "Ellipse", hyperbola: "Hyperbola", parabola: "Parabola" }[def.type];
+      const dimensions = def.type === "parabola" ? [def.p] : [def.a, def.b];
+      return `${variable} = ${command}(${[def.x, def.y, ...dimensions, def.degrees].join(", ")})`;
+    }
     case "function_expression":
       return `${variable} = Function(y = ${object.definition.expression})`;
     case "polygon":

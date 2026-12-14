@@ -39,3 +39,14 @@ componentes o singularidades entre muestras. No se trazan áreas ni puntos aisla
 Verificado en navegador con x^2+y^2 (1,4,9) y 1/x (0). make verify superado:
 311 pruebas backend, 487 frontend, lint, tipos y build correctos.
 Siguiente paso: /next-feature F04 (cónicas en el plano).
+
+## F04 — completada
+
+Cónicas en el plano por comandos Ellipse(x,y,a,b,grados), Hyperbola(x,y,a,b,grados)
+y Parabola(x,y,p,grados). Posición del centro o vértice, semiejes y distancia
+focal explícitos. El SVG usa una elipse nativa, una Bézier cuadrática exacta
+y dos ramas adaptativas para la hipérbola. Grafo TS/Python con ceros exactos
+en direcciones cardinales, validación, persistencia JSON y scripts comprobados
+con shared/fixtures/conics.json. make verify superado: 326 pruebas backend,
+508 frontend, lint, tipos y build correctos.
+Siguiente paso: /next-feature F05 (herramientas geométricas para cónicas).

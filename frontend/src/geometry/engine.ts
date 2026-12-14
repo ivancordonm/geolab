@@ -1,6 +1,7 @@
 import type {
   ArcValue,
   CircleValue,
+  Conic,
   EvaluatedValue,
   EvaluationMap,
   FunctionValue,
@@ -109,6 +110,9 @@ export function getParentIds(object: GeometryObject): GeometryObjectId[] {
       return [object.definition.object ?? object.definition.point!, object.definition.center];
     case "arc_through_points":
       return [object.definition.pointA, object.definition.pointMid, object.definition.pointB];
+    case "ellipse":
+    case "hyperbola":
+    case "parabola":
     case "function_expression":
       return [];
     // ─── Polygons ─────────────────────────────────────────────────────────
@@ -292,7 +296,18 @@ export class GeometryGraph {
     };
 
     const def = object.definition;
+    if (object.kind === "conic" && !["ellipse", "hyperbola", "parabola"].includes(def.type)) {
+      throw new GeometryValidationError(`Invalid conic family for '${object.id}'`);
+    }
     switch (def.type) {
+      case "ellipse":
+      case "hyperbola":
+      case "parabola":
+        if (object.kind !== "conic") {
+          throw new GeometryValidationError(`Object '${object.id}' must be a conic`);
+        }
+        validateConic(object);
+        return;
       case "free":
         assertFiniteNumber(def.x, `${object.id}.x`);
         assertFiniteNumber(def.y, `${object.id}.y`);
@@ -873,6 +888,20 @@ export class GeometryGraph {
           mid: { x: cleanZero(pM.x), y: cleanZero(pM.y) },
           end: { x: cleanZero(pB.x), y: cleanZero(pB.y) },
         };
+      }
+
+      case "ellipse":
+      case "hyperbola":
+      case "parabola": {
+        const { type: family, x, y, degrees } = def;
+        const remainder = degrees % 360;
+        const angle = remainder < 0 ? remainder + 360 : remainder;
+        const radians = angle * Math.PI / 180;
+        const dx = angle === 90 || angle === 270 ? 0 : Math.cos(radians);
+        const dy = angle === 0 || angle === 180 ? 0 : Math.sin(radians);
+        return family === "parabola"
+          ? { type: "conic", family, x, y, p: def.p, dx, dy }
+          : { type: "conic", family, x, y, a: def.a, b: def.b, dx, dy };
       }
 
       case "function_expression":
@@ -1686,6 +1715,23 @@ function regularPolygonVertices(pA: PointValue, pB: PointValue, n: number): Eval
 
 function isUndefined<T>(value: T | EvaluatedValue): value is Extract<EvaluatedValue, { type: "undefined" }> {
   return typeof value === "object" && value !== null && "type" in value && value.type === "undefined";
+}
+
+function validateConic({ id, definition: def }: Conic): void {
+  const dimensions = def.type === "parabola" ? { p: def.p } : { a: def.a, b: def.b };
+  const parameters = { x: def.x, y: def.y, degrees: def.degrees, ...dimensions };
+  for (const key of Object.keys(def)) {
+    if (key !== "type" && !Object.hasOwn(parameters, key)) {
+      throw new GeometryValidationError(`Unexpected parameter ${id}.${key} for ${def.type}`);
+    }
+  }
+  for (const [key, value] of Object.entries(parameters)) {
+    assertFiniteNumber(value, `${id}.${key}`);
+    const min = Object.hasOwn(dimensions, key) ? 1e-9 : -1e9;
+    if (value < min || value > 1e9) {
+      throw new GeometryValidationError(`${id}.${key} must be between ${min} and 1e9`);
+    }
+  }
 }
 
 function assertFiniteNumber(value: number, field: string): void {

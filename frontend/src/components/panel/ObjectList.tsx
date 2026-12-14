@@ -46,6 +46,7 @@ const KIND_DOT_BG: Record<string, string> = {
   circle: "var(--geo-circle)",
   arc: "var(--geo-circle)",
   function: "var(--geo-function)",
+  conic: "var(--geo-function)",
 };
 
 function dotStyle(object: GeometryObject): React.CSSProperties {
@@ -809,6 +810,7 @@ function objectKindLabel(kind: GeometryObject["kind"], t: TFunction): string {
   const translatedKinds = {
     point: t("objectsPanel.kinds.point"), line: t("objectsPanel.kinds.line"), segment: t("objectsPanel.kinds.segment"),
     circle: t("objectsPanel.kinds.circle"), arc: t("objectsPanel.kinds.arc"), polygon: t("objectsPanel.kinds.polygon"),
+    conic: t("objectsPanel.kinds.conic"),
     function: t("objectsPanel.kinds.function"), measure: t("objectsPanel.kinds.measure"),
   } satisfies Partial<Record<GeometryObject["kind"], string>>;
   return translatedKinds[kind as keyof typeof translatedKinds] ?? kind;

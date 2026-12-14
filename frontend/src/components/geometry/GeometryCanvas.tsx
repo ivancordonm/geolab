@@ -33,6 +33,7 @@ import type {
 import { projectPointerOntoObject } from "../../geometry/evaluators/pointOnObject";
 import { ArcView } from "./ArcView";
 import { CircleView } from "./CircleView";
+import { ConicView } from "./ConicView";
 import { FunctionView } from "./FunctionView";
 import { useTranslation } from "react-i18next";
 import { Grid } from "./Grid";
@@ -557,6 +558,20 @@ function renderGeometryObject(
 
   if (value.type === "polygon") {
     return renderPolygon(object, value, viewport, size, color, strokeWidth, strokeDash, selected, labelOffset, onPointerDown, onLabelOffsetChange);
+  }
+
+  if (value.type === "conic") {
+    return (
+      <ConicView
+        key={object.id}
+        object={object}
+        value={value}
+        viewport={viewport}
+        size={size}
+        selected={selected}
+        onPointerDown={(event) => onPointerDown(object.id, event)}
+      />
+    );
   }
 
   if (value.type === "function" && object.kind === "function") {

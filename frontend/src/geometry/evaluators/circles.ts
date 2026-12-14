@@ -194,7 +194,7 @@ export function circleFromThreePoints(
 }
 
 /** Sort two points: index 0 = higher y, tie → smaller x (canonical for two intersection solutions). */
-function sortedPair(
+export function sortedPair(
   p: { x: number; y: number },
   q: { x: number; y: number },
 ): [{ x: number; y: number }, { x: number; y: number }] {

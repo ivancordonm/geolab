@@ -115,12 +115,30 @@ describe("ConstructionToolbar", () => {
     );
   });
 
-  it("groups intersection, tangent and circumcircle under Circle constructions", async () => {
+  it.each([
+    ["Ellipse", "ellipse"], ["Hyperbola", "hyperbola"], ["Parabola", "parabola"],
+    ["Foci", "conic_focus"], ["Axes", "conic_axis"], ["Directrices", "conic_directrix"],
+  ])("activates %s from the shared intersections flyout", async (label, tool) => {
+    const user = userEvent.setup();
+    const onActivateTool = vi.fn();
+    render(<ConstructionToolbar activeTool="select" onActivateTool={onActivateTool} />);
+    await user.click(screen.getByRole("button", { name: "Intersections and conics" }));
+    expect(screen.getAllByRole("menuitem")).toHaveLength(9);
+    await user.click(screen.getByRole("menuitem", { name: label }));
+    expect(onActivateTool).toHaveBeenCalledWith(tool);
+  });
+
+  it("marks the same group active for conic properties", () => {
+    render(<ConstructionToolbar activeTool="conic_axis" onActivateTool={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Intersections and conics" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("groups intersection, tangent and circumcircle under Intersections and conics", async () => {
     const user = userEvent.setup();
     const onActivateTool = vi.fn();
     render(<ConstructionToolbar activeTool="select" onActivateTool={onActivateTool} />);
 
-    await user.click(screen.getByRole("button", { name: "Circle constructions" }));
+    await user.click(screen.getByRole("button", { name: "Intersections and conics" }));
     await user.click(screen.getByRole("menuitem", { name: "Tangent lines" }));
 
     expect(onActivateTool).toHaveBeenCalledWith("tangent");
@@ -278,17 +296,17 @@ describe("ConstructionToolbar", () => {
     expect(screen.queryByRole("button", { name: "Intersection" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Circumscribed circle" })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Circle constructions" }));
+    await user.click(screen.getByRole("button", { name: "Intersections and conics" }));
     await user.click(screen.getByRole("menuitem", { name: "Circumscribed circle" }));
 
     expect(onActivateTool).toHaveBeenCalledWith("circumcircle");
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 
-  it("marks the Circle constructions group button pressed while intersection is active from the group", () => {
+  it("marks the Intersections and conics group button pressed while intersection is active from the group", () => {
     render(<ConstructionToolbar activeTool="intersection" onActivateTool={() => undefined} />);
 
-    expect(screen.getByRole("button", { name: "Circle constructions" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Intersections and conics" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );

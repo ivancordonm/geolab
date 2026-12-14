@@ -458,9 +458,57 @@ class Arc(GeometryObjectBase):
     definition: ArcThroughPointsDefinition
 
 
+class FocalConicDefinition(GeometryModel):
+    type: Literal["ellipse_foci", "hyperbola_foci"]
+    focus_a: str
+    focus_b: str
+    point: str
+
+
+class FocalParabolaDefinition(GeometryModel):
+    type: Literal["parabola_focus"] = "parabola_focus"
+    focus: str
+    line: str
+
+
+class IndexedConicDefinition(GeometryModel):
+    conic: str
+    index: Annotated[int, Field(strict=True, ge=1, le=2)]
+
+
+class ConicFocusDefinition(IndexedConicDefinition):
+    type: Literal["conic_focus"] = "conic_focus"
+
+
+class ConicLineDefinition(IndexedConicDefinition):
+    type: Literal["conic_axis", "conic_directrix"]
+
+
+class IntersectionConicDefinition(IndexedConicDefinition):
+    type: Literal["intersection_conic"] = "intersection_conic"
+    line: str
+
+
+class ConicFocus(GeometryObjectBase):
+    kind: Literal["point"] = "point"
+    definition: ConicFocusDefinition
+
+
+class ConicLine(GeometryObjectBase):
+    kind: Literal["line"] = "line"
+    definition: ConicLineDefinition
+
+
+class IntersectionConic(GeometryObjectBase):
+    kind: Literal["point"] = "point"
+    definition: IntersectionConicDefinition
+
+
 class Conic(GeometryObjectBase):
     kind: Literal["conic"] = "conic"
-    definition: CentralConicDefinition | ParabolaDefinition = Field(discriminator="type")
+    definition: (
+        CentralConicDefinition | ParabolaDefinition | FocalConicDefinition | FocalParabolaDefinition
+    ) = Field(discriminator="type")
 
 
 class FunctionGraph(GeometryObjectBase):
@@ -587,6 +635,9 @@ GeometryObject: TypeAlias = (
     | RotatedObject
     | Arc
     | Conic
+    | ConicFocus
+    | ConicLine
+    | IntersectionConic
     | FunctionGraph
     | Polygon
     | Slider

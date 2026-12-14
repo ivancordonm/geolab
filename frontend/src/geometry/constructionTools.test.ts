@@ -734,3 +734,65 @@ function expectValidAdditions(document: GeometryDocument, objects: readonly Geom
     () => new GeometryGraph({ ...document, objects: [...document.objects, ...objects] }),
   ).not.toThrow();
 }
+
+describe("conic tools", () => {
+  const doc: GeometryDocument = {
+    ...baseDocument,
+    objects: [
+      ...baseDocument.objects,
+      { id: "e", label: "e", kind: "conic", visible: true, definition: { type: "ellipse", x: 0, y: 0, a: 3, b: 2, degrees: 0 } },
+      { id: "p", label: "p", kind: "conic", visible: true, definition: { type: "parabola", x: 0, y: 0, p: 2, degrees: 0 } },
+      { id: "c", label: "c", kind: "circle", visible: true, definition: { type: "center_through_point", center: "A", point: "B" } },
+    ],
+  };
+
+  it.each(["ellipse", "hyperbola"] as const)("builds %s through a canvas point", (tool) => {
+    const controller = new ConstructionToolController();
+    controller.activate(tool);
+    controller.handleObjectClick("A", doc);
+    controller.handleObjectClick("B", doc);
+    const result = controller.handleCanvasClick({ x: 1, y: 3 }, doc);
+    expect(result.createdObjects?.[1]).toMatchObject({
+      kind: "conic", definition: { type: tool + "_foci", focusA: "A", focusB: "B", point: "D" },
+    });
+    expectValidAdditions(doc, result.createdObjects!);
+  });
+
+  it("constructs a parabola from a focus and a directrix", () => {
+    const controller = new ConstructionToolController();
+    controller.activate("parabola");
+    controller.handleObjectClick("C", doc);
+    const result = controller.handleObjectClick("AB", doc);
+    expect(result.createdObjects?.[0]?.definition).toEqual({ type: "parabola_focus", focus: "C", line: "AB" });
+    expectValidAdditions(doc, result.createdObjects!);
+  });
+
+  it.each(["conic_focus", "conic_axis", "conic_directrix"] as const)("extracts %s for both families", (tool) => {
+    const controller = new ConstructionToolController();
+    controller.activate(tool);
+    const result = controller.handleObjectClick("e", doc);
+    expect(result.createdObjects?.map(o => o.definition)).toEqual([1, 2].map(index => ({ type: tool, conic: "e", index })));
+    expect(result.createdGroup?.members.map(m => m.role)).toEqual(["primary", "primary"]);
+    expectValidAdditions(doc, result.createdObjects!);
+    expect(controller.handleObjectClick("p", doc).createdObjects).toHaveLength(1);
+  });
+
+  it.each([["AB", "e"], ["e", "AB"]])("intersects %s with %s", (a, b) => {
+    const controller = new ConstructionToolController();
+    controller.activate("intersection");
+    controller.handleObjectClick(a, doc);
+    const result = controller.handleObjectClick(b, doc);
+    expect(result.createdObjects?.map(o => o.definition)).toEqual([1, 2].map(index => ({ type: "intersection_conic", line: "AB", conic: "e", index })));
+    expectValidAdditions(doc, result.createdObjects!);
+  });
+
+  it.each([["e", "c"], ["c", "e"], ["e", "p"]])("rejects intersection of %s with %s", (a, b) => {
+    const controller = new ConstructionToolController();
+    controller.activate("intersection");
+    controller.handleObjectClick(a, doc);
+    const result = controller.handleObjectClick(b, doc);
+    expect(result.state.error).toBeTruthy();
+    expect(result.createdObjects).toBeUndefined();
+    expect(controller.handleObjectClick("AB", doc).createdObjects).toHaveLength(2);
+  });
+});

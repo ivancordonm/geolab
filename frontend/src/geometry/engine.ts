@@ -1,7 +1,7 @@
 import type {
   ArcValue,
   CircleValue,
-  Conic,
+  ExplicitConicDefinition,
   EvaluatedValue,
   EvaluationMap,
   FunctionValue,
@@ -16,6 +16,7 @@ import type {
   SegmentValue,
   UndefinedValue,
 } from "../types/geometry";
+import { evaluateConicTool } from "./evaluators/conics";
 import { evaluateCircleFamily } from "./evaluators/circles";
 import { normalizeFunctionExpression } from "./functionExpression";
 import { validateObjectGroups } from "./objectGroups";
@@ -110,6 +111,17 @@ export function getParentIds(object: GeometryObject): GeometryObjectId[] {
       return [object.definition.object ?? object.definition.point!, object.definition.center];
     case "arc_through_points":
       return [object.definition.pointA, object.definition.pointMid, object.definition.pointB];
+    case "ellipse_foci":
+    case "hyperbola_foci":
+      return [object.definition.focusA, object.definition.focusB, object.definition.point];
+    case "parabola_focus":
+      return [object.definition.focus, object.definition.line];
+    case "conic_focus":
+    case "conic_axis":
+    case "conic_directrix":
+      return [object.definition.conic];
+    case "intersection_conic":
+      return [object.definition.line, object.definition.conic];
     case "ellipse":
     case "hyperbola":
     case "parabola":
@@ -296,17 +308,45 @@ export class GeometryGraph {
     };
 
     const def = object.definition;
-    if (object.kind === "conic" && !["ellipse", "hyperbola", "parabola"].includes(def.type)) {
+    if (object.kind === "conic" && !["ellipse", "hyperbola", "parabola", "ellipse_foci", "hyperbola_foci", "parabola_focus"].includes(def.type)) {
       throw new GeometryValidationError(`Invalid conic family for '${object.id}'`);
     }
     switch (def.type) {
+      case "ellipse_foci":
+      case "hyperbola_foci":
+      case "parabola_focus":
+        if (object.kind !== "conic") throw new GeometryValidationError(`Object '${object.id}' must be a conic`);
+        if (def.type === "parabola_focus") {
+          validateConicKeys(object.id, def, ["focus", "line"]);
+          requireKind(def.focus, "point");
+          requireKind(def.line, "line");
+        } else {
+          validateConicKeys(object.id, def, ["focusA", "focusB", "point"]);
+          requireKind(def.focusA, "point");
+          requireKind(def.focusB, "point");
+          requireKind(def.point, "point");
+        }
+        return;
+      case "conic_focus":
+      case "conic_axis":
+      case "conic_directrix":
+      case "intersection_conic": {
+        const kind = def.type === "conic_axis" || def.type === "conic_directrix" ? "line" : "point";
+        if (object.kind !== kind || (def.index !== 1 && def.index !== 2)) {
+          throw new GeometryValidationError(`Object '${object.id}' must be a ${kind} with index 1 or 2`);
+        }
+        validateConicKeys(object.id, def, def.type === "intersection_conic" ? ["line", "conic", "index"] : ["conic", "index"]);
+        requireKind(def.conic, "conic");
+        if (def.type === "intersection_conic") requireKind(def.line, "line");
+        return;
+      }
       case "ellipse":
       case "hyperbola":
       case "parabola":
         if (object.kind !== "conic") {
           throw new GeometryValidationError(`Object '${object.id}' must be a conic`);
         }
-        validateConic(object);
+        validateConic(object.id, def);
         return;
       case "free":
         assertFiniteNumber(def.x, `${object.id}.x`);
@@ -890,6 +930,14 @@ export class GeometryGraph {
         };
       }
 
+      case "ellipse_foci":
+      case "hyperbola_foci":
+      case "parabola_focus":
+      case "conic_focus":
+      case "conic_axis":
+      case "conic_directrix":
+      case "intersection_conic":
+        return evaluateConicTool(object.id, def, this.evaluatedValues);
       case "ellipse":
       case "hyperbola":
       case "parabola": {
@@ -1717,14 +1765,18 @@ function isUndefined<T>(value: T | EvaluatedValue): value is Extract<EvaluatedVa
   return typeof value === "object" && value !== null && "type" in value && value.type === "undefined";
 }
 
-function validateConic({ id, definition: def }: Conic): void {
-  const dimensions = def.type === "parabola" ? { p: def.p } : { a: def.a, b: def.b };
-  const parameters = { x: def.x, y: def.y, degrees: def.degrees, ...dimensions };
+function validateConicKeys(id: string, def: { type: string }, keys: string[]): void {
   for (const key of Object.keys(def)) {
-    if (key !== "type" && !Object.hasOwn(parameters, key)) {
+    if (key !== "type" && !keys.includes(key)) {
       throw new GeometryValidationError(`Unexpected parameter ${id}.${key} for ${def.type}`);
     }
   }
+}
+
+function validateConic(id: string, def: ExplicitConicDefinition): void {
+  const dimensions = def.type === "parabola" ? { p: def.p } : { a: def.a, b: def.b };
+  const parameters = { x: def.x, y: def.y, degrees: def.degrees, ...dimensions };
+  validateConicKeys(id, def, Object.keys(parameters));
   for (const [key, value] of Object.entries(parameters)) {
     assertFiniteNumber(value, `${id}.${key}`);
     const min = Object.hasOwn(dimensions, key) ? 1e-9 : -1e9;

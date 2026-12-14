@@ -1,0 +1,438 @@
+{
+  "script": "A = Point(-3, 0)\nB = Point(3, 0)\nP = Point(0, 4)\nV = Point(2, 0)\nX = Point(-3, 4)\nL = Line(A, X)\nM = Line(A, B)\ne = Ellipse(A, B, P)\nh = Hyperbola(A, B, V)\np = Parabola(B, L)\nF = Focus(e, 1)\nG = Focus(h, 2)\nH = Focus(p, 1)\nu = Axis(e, 1)\nv = Axis(h, 2)\nw = Axis(p, 1)\nd = Directrix(e, 2)\nf = Directrix(h, 1)\ng = Directrix(p, 1)\nI = Intersection(M, e, 1)\nJ = Intersection(e, M, 2)\nK = Intersection(h, M, 2)\nN = Intersection(M, p, 1)\n",
+  "document": {
+    "schemaVersion": 1,
+    "id": "doc_conic_tools",
+    "title": "Conic_tools",
+    "objects": [
+      {
+        "id": "A",
+        "label": "A",
+        "visible": true,
+        "style": null,
+        "kind": "point",
+        "definition": {
+          "type": "free",
+          "x": -3.0,
+          "y": 0.0
+        }
+      },
+      {
+        "id": "B",
+        "label": "B",
+        "visible": true,
+        "style": null,
+        "kind": "point",
+        "definition": {
+          "type": "free",
+          "x": 3.0,
+          "y": 0.0
+        }
+      },
+      {
+        "id": "P",
+        "label": "P",
+        "visible": true,
+        "style": null,
+        "kind": "point",
+        "definition": {
+          "type": "free",
+          "x": 0.0,
+          "y": 4.0
+        }
+      },
+      {
+        "id": "V",
+        "label": "V",
+        "visible": true,
+        "style": null,
+        "kind": "point",
+        "definition": {
+          "type": "free",
+          "x": 2.0,
+          "y": 0.0
+        }
+      },
+      {
+        "id": "X",
+        "label": "X",
+        "visible": true,
+        "style": null,
+        "kind": "point",
+        "definition": {
+          "type": "free",
+          "x": -3.0,
+          "y": 4.0
+        }
+      },
+      {
+        "id": "L",
+        "label": "L",
+        "visible": true,
+        "style": null,
+        "kind": "line",
+        "definition": {
+          "type": "through_points",
+          "pointA": "A",
+          "pointB": "X"
+        }
+      },
+      {
+        "id": "M",
+        "label": "M",
+        "visible": true,
+        "style": null,
+        "kind": "line",
+        "definition": {
+          "type": "through_points",
+          "pointA": "A",
+          "pointB": "B"
+        }
+      },
+      {
+        "id": "e",
+        "label": "e",
+        "visible": true,
+        "style": null,
+        "kind": "conic",
+        "definition": {
+          "type": "ellipse_foci",
+          "focusA": "A",
+          "focusB": "B",
+          "point": "P"
+        }
+      },
+      {
+        "id": "h",
+        "label": "h",
+        "visible": true,
+        "style": null,
+        "kind": "conic",
+        "definition": {
+          "type": "hyperbola_foci",
+          "focusA": "A",
+          "focusB": "B",
+          "point": "V"
+        }
+      },
+      {
+        "id": "p",
+        "label": "p",
+        "visible": true,
+        "style": null,
+        "kind": "conic",
+        "definition": {
+          "type": "parabola_focus",
+          "focus": "B",
+          "line": "L"
+        }
+      },
+      {
+        "id": "F",
+        "label": "F",
+        "visible": true,
+        "style": null,
+        "kind": "point",
+        "definition": {
+          "conic": "e",
+          "index": 1,
+          "type": "conic_focus"
+        }
+      },
+      {
+        "id": "G",
+        "label": "G",
+        "visible": true,
+        "style": null,
+        "kind": "point",
+        "definition": {
+          "conic": "h",
+          "index": 2,
+          "type": "conic_focus"
+        }
+      },
+      {
+        "id": "H",
+        "label": "H",
+        "visible": true,
+        "style": null,
+        "kind": "point",
+        "definition": {
+          "conic": "p",
+          "index": 1,
+          "type": "conic_focus"
+        }
+      },
+      {
+        "id": "u",
+        "label": "u",
+        "visible": true,
+        "style": null,
+        "kind": "line",
+        "definition": {
+          "conic": "e",
+          "index": 1,
+          "type": "conic_axis"
+        }
+      },
+      {
+        "id": "v",
+        "label": "v",
+        "visible": true,
+        "style": null,
+        "kind": "line",
+        "definition": {
+          "conic": "h",
+          "index": 2,
+          "type": "conic_axis"
+        }
+      },
+      {
+        "id": "w",
+        "label": "w",
+        "visible": true,
+        "style": null,
+        "kind": "line",
+        "definition": {
+          "conic": "p",
+          "index": 1,
+          "type": "conic_axis"
+        }
+      },
+      {
+        "id": "d",
+        "label": "d",
+        "visible": true,
+        "style": null,
+        "kind": "line",
+        "definition": {
+          "conic": "e",
+          "index": 2,
+          "type": "conic_directrix"
+        }
+      },
+      {
+        "id": "f",
+        "label": "f",
+        "visible": true,
+        "style": null,
+        "kind": "line",
+        "definition": {
+          "conic": "h",
+          "index": 1,
+          "type": "conic_directrix"
+        }
+      },
+      {
+        "id": "g",
+        "label": "g",
+        "visible": true,
+        "style": null,
+        "kind": "line",
+        "definition": {
+          "conic": "p",
+          "index": 1,
+          "type": "conic_directrix"
+        }
+      },
+      {
+        "id": "I",
+        "label": "I",
+        "visible": true,
+        "style": null,
+        "kind": "point",
+        "definition": {
+          "conic": "e",
+          "index": 1,
+          "type": "intersection_conic",
+          "line": "M"
+        }
+      },
+      {
+        "id": "J",
+        "label": "J",
+        "visible": true,
+        "style": null,
+        "kind": "point",
+        "definition": {
+          "conic": "e",
+          "index": 2,
+          "type": "intersection_conic",
+          "line": "M"
+        }
+      },
+      {
+        "id": "K",
+        "label": "K",
+        "visible": true,
+        "style": null,
+        "kind": "point",
+        "definition": {
+          "conic": "h",
+          "index": 2,
+          "type": "intersection_conic",
+          "line": "M"
+        }
+      },
+      {
+        "id": "N",
+        "label": "N",
+        "visible": true,
+        "style": null,
+        "kind": "point",
+        "definition": {
+          "conic": "p",
+          "index": 1,
+          "type": "intersection_conic",
+          "line": "M"
+        }
+      }
+    ],
+    "groups": [],
+    "viewport": {
+      "centerX": 0.0,
+      "centerY": 0.0,
+      "scale": 50.0
+    },
+    "metadata": null
+  },
+  "initialValues": {
+    "A": {
+      "type": "point",
+      "x": -3.0,
+      "y": 0.0
+    },
+    "B": {
+      "type": "point",
+      "x": 3.0,
+      "y": 0.0
+    },
+    "P": {
+      "type": "point",
+      "x": 0.0,
+      "y": 4.0
+    },
+    "V": {
+      "type": "point",
+      "x": 2.0,
+      "y": 0.0
+    },
+    "X": {
+      "type": "point",
+      "x": -3.0,
+      "y": 4.0
+    },
+    "L": {
+      "type": "line",
+      "a": 1.0,
+      "b": 0.0,
+      "c": 3.0
+    },
+    "M": {
+      "type": "line",
+      "a": 0.0,
+      "b": 1.0,
+      "c": 0.0
+    },
+    "e": {
+      "type": "conic",
+      "x": 0.0,
+      "y": 0.0,
+      "dx": 1.0,
+      "dy": 0.0,
+      "family": "ellipse",
+      "a": 5.0,
+      "b": 4.0
+    },
+    "h": {
+      "type": "conic",
+      "x": 0.0,
+      "y": 0.0,
+      "dx": 1.0,
+      "dy": 0.0,
+      "family": "hyperbola",
+      "a": 2.0,
+      "b": 2.23606797749979
+    },
+    "p": {
+      "type": "conic",
+      "x": 0.0,
+      "y": 0.0,
+      "dx": 1.0,
+      "dy": 0.0,
+      "family": "parabola",
+      "p": 3.0
+    },
+    "F": {
+      "type": "point",
+      "x": -3.0,
+      "y": 0.0
+    },
+    "G": {
+      "type": "point",
+      "x": 3.0,
+      "y": 0.0
+    },
+    "H": {
+      "type": "point",
+      "x": 3.0,
+      "y": 0.0
+    },
+    "u": {
+      "type": "line",
+      "a": 0.0,
+      "b": 1.0,
+      "c": 0.0
+    },
+    "v": {
+      "type": "line",
+      "a": 1.0,
+      "b": 0.0,
+      "c": 0.0
+    },
+    "w": {
+      "type": "line",
+      "a": 0.0,
+      "b": 1.0,
+      "c": 0.0
+    },
+    "d": {
+      "type": "line",
+      "a": 1.0,
+      "b": 0.0,
+      "c": -8.333333333333334
+    },
+    "f": {
+      "type": "line",
+      "a": 1.0,
+      "b": 0.0,
+      "c": 1.3333333333333333
+    },
+    "g": {
+      "type": "line",
+      "a": 1.0,
+      "b": 0.0,
+      "c": 3.0
+    },
+    "I": {
+      "type": "point",
+      "x": -5.0,
+      "y": 0.0
+    },
+    "J": {
+      "type": "point",
+      "x": 5.0,
+      "y": 0.0
+    },
+    "K": {
+      "type": "point",
+      "x": 2.0,
+      "y": 0.0
+    },
+    "N": {
+      "type": "point",
+      "x": 0.0,
+      "y": 0.0
+    }
+  }
+}

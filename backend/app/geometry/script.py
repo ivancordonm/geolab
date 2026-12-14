@@ -27,6 +27,14 @@ from app.geometry.models import (
     CircleByCenterRadiusDefinition,
     CircleValue,
     Conic,
+    ConicFocus,
+    ConicLine,
+    IntersectionConic,
+    ConicFocusDefinition,
+    ConicLineDefinition,
+    FocalConicDefinition,
+    FocalParabolaDefinition,
+    IntersectionConicDefinition,
     CentralConicDefinition,
     ParabolaDefinition,
     CircumscribedCircle,
@@ -121,6 +129,9 @@ CommandName = Literal[
     "Translation",
     "Rotation",
     "Arc",
+    "Focus",
+    "Axis",
+    "Directrix",
     "Ellipse",
     "Hyperbola",
     "Parabola",
@@ -158,6 +169,9 @@ SUPPORTED_COMMANDS: frozenset[str] = frozenset(
         "Translation",
         "Rotation",
         "Arc",
+        "Focus",
+        "Axis",
+        "Directrix",
         "Ellipse",
         "Hyperbola",
         "Parabola",
@@ -574,6 +588,14 @@ def _build_object(
             )
         first = _resolve_reference(arguments[0], statement, symbols, argument_position=1)
         second = _resolve_reference(arguments[1], statement, symbols, argument_position=2)
+        if {first.kind, second.kind} == {"line", "conic"}:
+            _require_arity(statement, 3)
+            line, conic = (first, second) if first.kind == "line" else (second, first)
+            index = _parse_index(arguments[2], statement, argument_position=3)
+            return [IntersectionConic(
+                id=statement.target, label=statement.target,
+                definition=IntersectionConicDefinition(line=line.id, conic=conic.id, index=index),
+            )]
         if first.kind == "line" and second.kind == "line":
             if len(arguments) != 2:
                 _raise(
@@ -608,7 +630,7 @@ def _build_object(
             return [IntersectionCC(id=statement.target, label=statement.target, definition=IntersectionCCDefinition(circle_a=first.id, circle_b=second.id, selector=selector))]
         _raise(
             "invalid_reference_type",
-            "Intersection requires line-line, line-circle, or circle-circle parents",
+            "Intersection requires line-line, line-circle, line-conic, or circle-circle parents",
             statement.line,
             statement.source_line,
         )
@@ -785,6 +807,46 @@ def _build_object(
                 ),
             )
         ]
+
+    if command in ("Focus", "Axis", "Directrix"):
+        _require_arity(statement, 2)
+        conic = _resolve_reference(arguments[0], statement, symbols, argument_position=1)
+        _require_kind(conic, "conic", statement, 1)
+        index = _parse_index(arguments[1], statement, argument_position=2)
+        if command == "Focus":
+            return [ConicFocus(
+                id=statement.target, label=statement.target,
+                definition=ConicFocusDefinition(conic=conic.id, index=index),
+            )]
+        return [ConicLine(
+            id=statement.target, label=statement.target,
+            definition=ConicLineDefinition(
+                type="conic_axis" if command == "Axis" else "conic_directrix",
+                conic=conic.id, index=index,
+            ),
+        )]
+
+    if command in ("Ellipse", "Hyperbola") and len(arguments) == 3:
+        points = [
+            _resolve_point_argument(token, statement, symbols, objects, argument_position=i).id
+            for i, token in enumerate(arguments, start=1)
+        ]
+        return [Conic(
+            id=statement.target, label=statement.target,
+            definition=FocalConicDefinition(
+                type="ellipse_foci" if command == "Ellipse" else "hyperbola_foci",
+                focus_a=points[0], focus_b=points[1], point=points[2],
+            ),
+        )]
+
+    if command == "Parabola" and len(arguments) == 2:
+        focus = _resolve_point_argument(arguments[0], statement, symbols, objects, argument_position=1)
+        line = _resolve_reference(arguments[1], statement, symbols, argument_position=2)
+        _require_kind(line, "line", statement, 2)
+        return [Conic(
+            id=statement.target, label=statement.target,
+            definition=FocalParabolaDefinition(focus=focus.id, line=line.id),
+        )]
 
     if command in ("Ellipse", "Hyperbola", "Parabola"):
         _require_arity(statement, 4 if command == "Parabola" else 5)

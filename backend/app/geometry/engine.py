@@ -14,6 +14,11 @@ from app.geometry.models import (
     CircleByCenterPointDefinition,
     CircleByCenterRadiusDefinition,
     CircleValue,
+    ConicFocusDefinition,
+    ConicLineDefinition,
+    FocalConicDefinition,
+    FocalParabolaDefinition,
+    IntersectionConicDefinition,
     CentralConicDefinition,
     CentralConicValue,
     ParabolaDefinition,
@@ -109,6 +114,14 @@ def get_parent_ids(obj: GeometryObject) -> list[str]:
         return [definition.center, definition.radius]
     if isinstance(definition, (ParallelLineDefinition, PerpendicularLineDefinition)):
         return [definition.point, definition.line]
+    if isinstance(definition, FocalConicDefinition):
+        return [definition.focus_a, definition.focus_b, definition.point]
+    if isinstance(definition, FocalParabolaDefinition):
+        return [definition.focus, definition.line]
+    if isinstance(definition, (ConicFocusDefinition, ConicLineDefinition)):
+        return [definition.conic]
+    if isinstance(definition, IntersectionConicDefinition):
+        return [definition.line, definition.conic]
     if isinstance(definition, IntersectionLLDefinition):
         return [definition.line_a, definition.line_b]
     if isinstance(definition, IntersectionLCDefinition):
@@ -287,6 +300,18 @@ class GeometryGraph:
         elif isinstance(definition, (ParallelLineDefinition, PerpendicularLineDefinition)):
             require_kind(definition.point, "point")
             require_kind(definition.line, "line")
+        elif isinstance(definition, FocalConicDefinition):
+            require_kind(definition.focus_a, "point")
+            require_kind(definition.focus_b, "point")
+            require_kind(definition.point, "point")
+        elif isinstance(definition, FocalParabolaDefinition):
+            require_kind(definition.focus, "point")
+            require_kind(definition.line, "line")
+        elif isinstance(definition, (ConicFocusDefinition, ConicLineDefinition)):
+            require_kind(definition.conic, "conic")
+        elif isinstance(definition, IntersectionConicDefinition):
+            require_kind(definition.line, "line")
+            require_kind(definition.conic, "conic")
         elif isinstance(definition, IntersectionLLDefinition):
             require_kind(definition.line_a, "line")
             require_kind(definition.line_b, "line")
@@ -763,6 +788,39 @@ class GeometryGraph:
                 mid=Coordinate(x=_clean_zero(point_mid.x), y=_clean_zero(point_mid.y)),
                 end=Coordinate(x=_clean_zero(point_b.x), y=_clean_zero(point_b.y)),
             )
+
+        if isinstance(definition, FocalConicDefinition):
+            foci = self._require_points(obj.id, definition.focus_a, definition.focus_b)
+            if isinstance(foci, UndefinedValue):
+                return foci
+            point = self._require_value(obj.id, definition.point, "point")
+            if isinstance(point, UndefinedValue):
+                return point
+            assert isinstance(point, PointValue)
+            return _focal_conic(*foci, point, definition.type == "ellipse_foci")
+
+        if isinstance(definition, FocalParabolaDefinition):
+            focus = self._require_value(obj.id, definition.focus, "point")
+            if isinstance(focus, UndefinedValue):
+                return focus
+            line = self._require_value(obj.id, definition.line, "line")
+            if isinstance(line, UndefinedValue):
+                return line
+            assert isinstance(focus, PointValue) and isinstance(line, LineValue)
+            return _focal_parabola(focus, line)
+
+        if isinstance(definition, (ConicFocusDefinition, ConicLineDefinition, IntersectionConicDefinition)):
+            conic = self._require_value(obj.id, definition.conic, "conic")
+            if isinstance(conic, UndefinedValue):
+                return conic
+            assert isinstance(conic, (CentralConicValue, ParabolaValue))
+            if isinstance(definition, IntersectionConicDefinition):
+                line = self._require_value(obj.id, definition.line, "line")
+                if isinstance(line, UndefinedValue):
+                    return line
+                assert isinstance(line, LineValue)
+                return _intersect_line_conic(line, conic, definition.index)
+            return _conic_element(conic, definition)
 
         if isinstance(definition, (CentralConicDefinition, ParabolaDefinition)):
             angle = definition.degrees % 360
@@ -1637,3 +1695,137 @@ def _polygon_area(polygon: PolygonValue) -> float:
 
 def _clean_zero(value: float) -> float:
     return 0.0 if abs(value) <= GEOMETRY_EPSILON else value
+
+
+def _focal_conic(
+    first: PointValue, second: PointValue, point: PointValue, ellipse: bool
+) -> CentralConicValue | UndefinedValue:
+    vx, vy = second.x - first.x, second.y - first.y
+    separation = hypot(vx, vy)
+    c = separation / 2
+    r1 = hypot(point.x - first.x, point.y - first.y)
+    r2 = hypot(point.x - second.x, point.y - second.y)
+    a = (r1 + r2 if ellipse else abs(r1 - r2)) / 2
+    gap = a - c if ellipse else c - a
+    if min(separation, a, gap) <= GEOMETRY_EPSILON or not isfinite(a + c):
+        return UndefinedValue(code="degenerate_conic", message="Degenerate conic")
+    b = sqrt(gap * (a + c))
+    if not isfinite(b) or b <= GEOMETRY_EPSILON:
+        return UndefinedValue(code="degenerate_conic", message="Degenerate conic")
+    return CentralConicValue(
+        family="ellipse" if ellipse else "hyperbola",
+        x=(first.x + second.x) / 2, y=(first.y + second.y) / 2,
+        dx=vx / separation, dy=vy / separation, a=a, b=b,
+    )
+
+
+def _focal_parabola(focus: PointValue, line: LineValue) -> ParabolaValue | UndefinedValue:
+    distance = line.a * focus.x + line.b * focus.y + line.c
+    if abs(distance) <= GEOMETRY_EPSILON or not isfinite(distance):
+        return UndefinedValue(code="degenerate_conic", message="Degenerate conic")
+    sign = 1 if distance > 0 else -1
+    return ParabolaValue(
+        x=focus.x - line.a * distance / 2, y=focus.y - line.b * distance / 2,
+        dx=sign * line.a, dy=sign * line.b, p=abs(distance) / 2,
+    )
+
+
+def _conic_element(
+    conic: CentralConicValue | ParabolaValue,
+    definition: ConicFocusDefinition | ConicLineDefinition,
+) -> LineValue | PointValue | UndefinedValue:
+    missing = UndefinedValue(
+        code="undefined_conic_element", message="Conic element is not defined"
+    )
+    x, y, dx, dy = conic.x, conic.y, conic.dx, conic.dy
+    if isinstance(conic, ParabolaValue):
+        if definition.index == 2:
+            return missing
+        offset = -conic.p if definition.type == "conic_directrix" else conic.p
+    else:
+        a, b = conic.a, conic.b
+        if conic.family == "ellipse":
+            if b > a:
+                a, b = b, a
+                dx, dy = -dy, dx
+            c = sqrt((a - b) * (a + b))
+        else:
+            c = hypot(a, b)
+        if definition.type == "conic_directrix":
+            if c == 0:
+                return missing
+            offset = a * a / c
+        else:
+            offset = c
+        if definition.index == 1:
+            offset = -offset
+    if definition.type == "conic_focus":
+        return PointValue(x=x + dx * offset, y=y + dy * offset)
+    if definition.type == "conic_axis":
+        if definition.index == 1:
+            dx, dy = -dy, dx
+        offset = 0
+    return _canonical_line(dx, dy, -(dx * x + dy * y + offset))
+
+
+def _intersect_line_conic(
+    line: LineValue, conic: CentralConicValue | ParabolaValue, index: int
+) -> PointValue | UndefinedValue:
+    # Transform the unit normal to the conic frame. Substitute (u,v) + t*(-V,U)
+    # into the implicit equation, where (u,v) is the foot of the perpendicular.
+    normal_u = line.a * conic.dx + line.b * conic.dy
+    normal_v = -line.a * conic.dy + line.b * conic.dx
+    distance = line.a * conic.x + line.b * conic.y + line.c
+    # Cancel round-off at rotated vertices before classifying a tangent.
+    tol = 1e-14
+    if abs(normal_u) <= tol:
+        normal_u = 0
+    if abs(normal_v) <= tol:
+        normal_v = 0
+    if abs(distance) <= tol * (abs(line.a * conic.x) + abs(line.b * conic.y) + abs(line.c)):
+        distance = 0
+    u, v = -distance * normal_u, -distance * normal_v
+    missing = UndefinedValue(code="no_intersection", message="No such line-conic intersection")
+    if isinstance(conic, ParabolaValue):
+        a = normal_u * normal_u
+        b = 2 * v * normal_u + 4 * conic.p * normal_v
+        c = v * v - 4 * conic.p * u
+        linear = normal_u == 0
+    else:
+        su = 1 / (conic.a * conic.a)
+        sv = (1 if conic.family == "ellipse" else -1) / (conic.b * conic.b)
+        a = normal_v * normal_v * su + normal_u * normal_u * sv
+        b = 2 * (v * normal_u * sv - u * normal_v * su)
+        c = u * u * su + v * v * sv - 1
+        if abs(c) <= tol * (1 + u * u * su + v * v * abs(sv)):
+            c = 0
+        linear = abs(a) <= tol * (normal_v * normal_v * su + normal_u * normal_u * abs(sv))
+        if linear and abs(distance) <= tol:
+            return missing  # asymptote
+
+    def world(t: float) -> tuple[float, float]:
+        return (
+            conic.x - distance * line.a - t * line.b,
+            conic.y - distance * line.b + t * line.a,
+        )
+
+    if linear:
+        if index == 2 or b == 0:
+            return missing
+        x, y = world(-c / b)
+    else:
+        disc = b * b - 4 * a * c
+        threshold = tol * (b * b + abs(4 * a * c))
+        if disc < -threshold:
+            return missing
+        if abs(disc) <= threshold:
+            if index == 2:
+                return missing
+            x, y = world(-b / (2 * a))
+        else:
+            # Avoid cancellation in the smaller root via the product of roots.
+            q = -0.5 * (b + (sqrt(disc) if b >= 0 else -sqrt(disc)))
+            x, y = _sorted_pair(world(q / a), world(c / q))[index - 1]
+    if not (isfinite(x) and isfinite(y)):
+        return missing
+    return PointValue(x=x, y=y)

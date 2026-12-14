@@ -36,7 +36,17 @@ export function translateObjectDocument(
 ): GeometryDocument {
   if (dx === 0 && dy === 0) return document;
 
-  const freePointIds = new Set(collectFreePointAncestorIds(document, objectId));
+  // An extracted focus overlays the input point. Drag that point, not the whole curve.
+  const marker = document.objects.find(o => o.id === objectId)?.definition;
+  let target = objectId;
+  if (marker?.type === "conic_focus") {
+    const curve = document.objects.find(o => o.id === marker.conic)?.definition;
+    if (curve?.type === "parabola_focus") target = curve.focus;
+    if (curve?.type === "ellipse_foci" || curve?.type === "hyperbola_foci") {
+      target = marker.index === 1 ? curve.focusA : curve.focusB;
+    }
+  }
+  const freePointIds = new Set(collectFreePointAncestorIds(document, target));
   if (freePointIds.size === 0) return document;
 
   return {

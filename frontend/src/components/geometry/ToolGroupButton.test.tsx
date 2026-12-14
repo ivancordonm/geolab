@@ -27,6 +27,17 @@ function renderGroup(activeTool: ConstructionTool = "select") {
 }
 
 describe("ToolGroupButton", () => {
+  it("keeps menu items reachable on short screens", async () => {
+    vi.stubGlobal("innerHeight", 120);
+    try {
+      renderGroup();
+      await userEvent.click(screen.getByRole("button", { name: "Polygons" }));
+      expect(screen.getByRole("menu")).toHaveStyle({ maxHeight: "104px", overflowY: "auto" });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("opens the menu, activates the chosen tool, and remembers it as last used", async () => {
     const user = userEvent.setup();
     const { onActivateTool } = renderGroup();

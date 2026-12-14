@@ -429,8 +429,9 @@ def test_tangent_object_is_a_line() -> None:
     assert obj.definition.type == "tangent_pc"
 
 
-def test_conic_script_and_json_roundtrip() -> None:
-    fixture = json.loads((FIXTURES_DIR / "conics.json").read_text())
+@pytest.mark.parametrize("filename", ["conics.json", "conic_tools.json"])
+def test_conic_script_and_json_roundtrip(filename: str) -> None:
+    fixture = json.loads((FIXTURES_DIR / filename).read_text())
     document, values = evaluate_script(fixture["script"], document_id="conics", title="Conics")
     assert document.objects == GeometryDocument.model_validate(fixture["document"]).objects
     assert geometry_document_from_json(geometry_document_to_json(document)) == document

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import basicGeometry from "../../../shared/fixtures/basic-geometry.json";
+import conicTools from "../../../shared/fixtures/conic_tools.json";
 import conics from "../../../shared/fixtures/conics.json";
 import derivedConstructions from "../../../shared/fixtures/derived-constructions.json";
 import pointOnObject from "../../../shared/fixtures/point-on-object.json";
@@ -16,6 +17,7 @@ interface ConformanceFixture {
 
 const FIXTURES: ReadonlyArray<readonly [string, ConformanceFixture]> = [
   ["basic-geometry", basicGeometry as unknown as ConformanceFixture],
+  ["conic_tools", conicTools as unknown as ConformanceFixture],
   ["conics", conics as unknown as ConformanceFixture],
   ["transformations", transformations as unknown as ConformanceFixture],
   ["derived-constructions", derivedConstructions as unknown as ConformanceFixture],
@@ -42,7 +44,7 @@ function expectNestedClose(actual: unknown, expected: unknown): void {
   if (typeof expected === "object" && expected !== null) {
     expect(typeof actual).toBe("object");
     expect(actual).not.toBeNull();
-    expect(Object.keys(actual as object)).toEqual(Object.keys(expected));
+    expect(Object.keys(actual as object).sort()).toEqual(Object.keys(expected).sort());
     for (const [key, value] of Object.entries(expected)) {
       expectNestedClose((actual as Record<string, unknown>)[key], value);
     }

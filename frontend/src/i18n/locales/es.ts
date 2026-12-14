@@ -2,6 +2,22 @@ import type { TranslationShape } from "./en";
 import { en } from "./en";
 
 export const es = {
+  surface: {
+    title: "Superficies 3D y curvas de nivel", contours: "Curvas de nivel",
+    levels: "Niveles c (separados por comas)", spacing: "Paso de malla aproximado",
+    invalid_levels: "Introduce de 1 a 10 niveles distintos separados por comas. Usa punto decimal.",
+    no_trace: "sin trazo",
+    empty_contours: "No se detectaron curvas. Prueba otros niveles, dominio o resolución.",
+    loading: "Calculando…", back: "Volver a 2D", plot: "Representar",
+    resolution: "Puntos por eje", domain: "Dominio", hint: "Arrastra para girar · Usa la rueda para acercar",
+    invalid_definition: "Introduce límites finitos y crecientes en ambos ejes.",
+    invalid_expression: "Revisa la expresión. Usa x, y y productos explícitos como 2*x.",
+    invalid_resolution: "Usa de 3 a 128 puntos por eje.",
+    complexity_limit: "Simplifica la expresión (máximo 512 caracteres y 128 símbolos).",
+    empty_surface: "No hay superficie visible. Prueba otro dominio o aumenta la resolución.",
+    failed: "No se pudo calcular la gráfica.", webgl: "WebGL no está disponible en este navegador.",
+    scales: "Escalas independientes por eje", previous: "Se muestra la última superficie válida.",
+  },
   common: { cancel: "Cancelar", assistant: "Asistente", objects: "Objetos", script: "Script", resetView: "Restablecer vista", dismiss: "Cerrar" },
   app: {
     notices: { cleared: "Construcción borrada.", jsonImported: "Construcción JSON importada.", jsonExported: "Exportación JSON creada.", scriptExported: "Exportación del script creada.", cloudSaved: "Construcción guardada en la nube.", cloudLoaded: "Construcción cargada desde la nube.", objectsCreated_one: "Se creó {{count}} objeto correctamente.", objectsCreated_many: "Se crearon {{count}} objetos correctamente.", objectsCreated_other: "Se crearon {{count}} objetos correctamente.", scriptFailed: "No se pudo evaluar el script." },

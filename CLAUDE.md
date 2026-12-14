@@ -255,3 +255,12 @@ Verify the statement follows the grammar in `ARCHITECTURE.md` § 5.2. The parser
 
 ### TypeScript error about mismatched JSON schemas?
 Both runtimes must have identical type definitions. If you added a field, update `frontend/src/types/geometry.ts` and `backend/app/geometry/schema.py` together, then validate with a conformance fixture.
+
+## Feature harness
+
+For tracked feature work, use `features.json` and `claude-progress.md` as the
+backlog and session log. Start with `/status`, use `/next-feature` for one
+eligible feature, and `/verify` or `make verify` for the quality gate. The empty
+initial backlog does not describe historical work. Follow AGENTS.md and the
+full-dev-flow workflow for every coding request; do not make commits or push
+without an explicit user request. See `PROMPT_START.md` for session startup.

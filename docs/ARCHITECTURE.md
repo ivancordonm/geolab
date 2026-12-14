@@ -481,3 +481,32 @@ runtimes must satisfy the same tolerances and diagnostic codes.
   protocol; do not extend the current process-global REST workspace.
 - Persistence scale: add cloud-list pagination without changing the versioned
   geometry payload or title-canonicalization rule.
+
+### Bivariate functions (F01, version 1)
+
+This is a standalone numerical contract, not a new GeometryDocument object.
+Existing single-variable functions and saved documents need no migration.
+Compile once with `compileBivariate` (TS) or `compile_bivariate` (Python),
+then call the result with two real coordinates. For example, this definition
+evaluates to 5 at (2, -3):
+
+```json
+{"version":1,"expression":"a*x^2+y","domain":{"x":[-2,2],"y":[-3,3]},"parameters":{"a":2}}
+```
+
+- All fields are required; no extra fields. Each interval is closed, strictly
+  increasing, with finite endpoints and finite span. Up to 16 finite numeric
+  parameters named `[a-z][a-z0-9_]{0,31}` may not shadow built-ins or variables.
+  Invalid shapes, versions, domains or parameters raise `invalid_definition`.
+- Use decimal literals (no scientific notation), x, y, pi, e, declared parameters,
+  parentheses, explicit +, -, *, / and right-associative ^. Unary signs bind
+  below powers: -x^2 means -(x^2). Unary calls: sin, cos, tan (radians), exp,
+  ln and log (natural), sqrt, abs. Other syntax raises `invalid_expression`.
+  Source over 512 characters or over 128 tokens raises `complexity_limit`.
+- Out-of-domain coordinates, invalid real operations and nonfinite inputs,
+  intermediates or results yield null/None, not zero. Use floating-point
+  semantics (including 0^0 = 1). Compare fixtures with absolute or relative
+  tolerance 1e-9; undefined results must match exactly.
+- Before allocating a grid, call `sampleCount` / `sample_count` with integer
+  point counts per axis (2–1024, at most 65,536 points total). Invalid sizes
+  raise `invalid_resolution`. Mesh generation and rendering belong to F02.

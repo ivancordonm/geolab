@@ -1,4 +1,20 @@
 export const en = {
+  surface: {
+    title: "3D surfaces and contours", contours: "Contours",
+    levels: "Levels c (comma-separated)", spacing: "Approximate grid spacing",
+    invalid_levels: "Enter 1 to 10 distinct levels separated by commas. Use a decimal point.",
+    no_trace: "no trace",
+    empty_contours: "No contours detected. Try other levels, bounds or resolution.",
+    loading: "Plotting…", back: "Back to 2D", plot: "Plot",
+    resolution: "Points per axis", domain: "Domain", hint: "Drag to rotate · Scroll to zoom",
+    invalid_definition: "Enter increasing, finite bounds for both axes.",
+    invalid_expression: "Check the expression. Use x, y and explicit products such as 2*x.",
+    invalid_resolution: "Use 3 to 128 points per axis.",
+    complexity_limit: "Simplify the expression (512 characters, 128 tokens maximum).",
+    empty_surface: "No drawable surface. Try another domain or a finer grid.",
+    failed: "Unable to compute the plot.", webgl: "WebGL is unavailable in this browser.",
+    scales: "Axes scaled independently", previous: "Showing the last valid surface.",
+  },
   common: {
     cancel: "Cancel",
     assistant: "Assistant",

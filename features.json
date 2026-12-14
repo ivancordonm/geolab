@@ -1,0 +1,195 @@
+{
+  "features": [
+    {
+      "id": "F01",
+      "title": "Contrato y expresiones multivariables",
+      "description": "Contrato JSON independiente v1 y evaluación numérica segura de f(x,y) en TypeScript y Python, sin cambiar GeometryDocument.",
+      "depends_on": [],
+      "acceptance": [
+        "Definir representación versionada para expresiones f(x,y), dominio rectangular finito y parámetros, manteniendo compatibilidad con documentos existentes.",
+        "Validar expresiones con allowlist y límites de complejidad; rechazar variables y operaciones no permitidas.",
+        "Definir valores indefinidos, tolerancias y límites de muestreo; fixtures compartidos verifican concordancia TS/Python en valores y errores."
+      ],
+      "tests": [
+        "backend/tests/test_bivariate.py",
+        "frontend/src/geometry/bivariate.test.ts",
+        "shared/fixtures/functions/bivariate.json",
+        "frontend/src/geometry/conformance.test.ts",
+        "backend/tests/test_geometry_models.py"
+      ],
+      "status": "done",
+      "notes": "Contrato independiente v1 en docs/ARCHITECTURE.md. No requiere migrar GeometryDocument. make verify superado."
+    },
+    {
+      "id": "F02",
+      "title": "Superficies 3D de funciones",
+      "description": "Visor independiente de superficies z=f(x,y) con dominio rectangular y cámara orbital.",
+      "depends_on": [
+        "F01"
+      ],
+      "acceptance": [
+        "Crear y visualizar z=f(x,y) sobre dominio configurable con ejes y cámara orbitable, reutilizando la infraestructura 3D existente cuando proceda.",
+        "Actualizar la superficie al cambiar expresión o dominio, sin conectar malla a través de valores indefinidos.",
+        "Limitar resolución y mostrar errores de entrada o cálculo sin bloquear la interfaz."
+      ],
+      "tests": [
+        "frontend/src/geometry/surface.test.ts",
+        "frontend/src/components/surfaces/SurfaceStudio.test.tsx",
+        "frontend/src/App.surface.test.tsx"
+      ],
+      "status": "done",
+      "notes": "Muestreo en Web Worker, 3–128 puntos por eje. Escalas independientes. Los sondeos intermedios detectan huecos y polos comunes, sin garantía de detectar toda singularidad entre muestras. make verify superado."
+    },
+    {
+      "id": "F03",
+      "title": "Curvas de nivel",
+      "description": "Vista plana de curvas de nivel en el visor de superficies, con niveles configurables y paso de malla visible.",
+      "depends_on": [
+        "F01"
+      ],
+      "acceptance": [
+        "Generar curvas f(x,y)=c en el plano para niveles y dominio configurables, con etiquetas.",
+        "Validar numéricamente los trazos con ejemplos conocidos y tratar dominios vacíos, puntos indefinidos y casos ambiguos sin conexiones espurias.",
+        "Recalcular al editar función o niveles y mostrar la precisión de aproximación."
+      ],
+      "tests": [
+        "frontend/src/geometry/contours.test.ts",
+        "frontend/src/components/surfaces/SurfaceStudio.test.tsx"
+      ],
+      "status": "done",
+      "notes": "Vista SVG en SurfaceStudio con 1–10 niveles y recálculo automático en Web Worker. Δx y Δy indican el paso de malla, no una cota del error. make verify superado."
+    },
+    {
+      "id": "F04",
+      "title": "Cónicas en el plano",
+      "description": "Alcance inicial propuesto; concretar detalles antes de implementar.",
+      "depends_on": [],
+      "acceptance": [
+        "Crear y representar elipse, parábola e hipérbola mediante ecuaciones o parámetros geométricos explícitos.",
+        "Definir y validar casos degenerados o inválidos con mensajes claros; soportar traslación y rotación.",
+        "Integrar objetos en el grafo determinista, serialización y evaluación TS/Python con fixtures compartidos."
+      ],
+      "tests": [
+        "Tests por familia, degeneraciones, transformaciones, persistencia y conformidad."
+      ],
+      "status": "pending",
+      "notes": ""
+    },
+    {
+      "id": "F05",
+      "title": "Herramientas geométricas para cónicas",
+      "description": "Alcance inicial propuesto; concretar detalles antes de implementar.",
+      "depends_on": [
+        "F04"
+      ],
+      "acceptance": [
+        "Construir cónicas a partir de elementos geométricos apropiados y exponer focos, ejes y directrices cuando estén definidos.",
+        "Permitir intersecciones con rectas y verificar los resultados y casos tangentes o sin solución.",
+        "Recalcular dependientes al modificar objetos progenitores."
+      ],
+      "tests": [
+        "Tests de construcciones, propiedades, intersecciones y recomputación."
+      ],
+      "status": "pending",
+      "notes": ""
+    },
+    {
+      "id": "F06",
+      "title": "Sólidos 3D y sus medidas",
+      "description": "Alcance inicial propuesto; concretar detalles antes de implementar.",
+      "depends_on": [],
+      "acceptance": [
+        "Crear y visualizar sólidos acotados iniciales: esfera, cilindro, cono y prisma, reutilizando poliedros existentes cuando corresponda.",
+        "Calcular volumen y área de superficie con fórmulas documentadas y unidades coherentes.",
+        "Rechazar dimensiones inválidas y mantener estado y medidas al editar o guardar el sólido."
+      ],
+      "tests": [
+        "Tests de fórmulas, parámetros inválidos, edición y persistencia."
+      ],
+      "status": "pending",
+      "notes": ""
+    },
+    {
+      "id": "F07",
+      "title": "Volumen mediante integración",
+      "description": "Alcance inicial propuesto; concretar detalles antes de implementar.",
+      "depends_on": [
+        "F01",
+        "F02"
+      ],
+      "acceptance": [
+        "Calcular sobre un rectángulo tanto la integral firmada de f como el volumen geométrico entre la superficie y el plano z=0 (integral de |f|).",
+        "Documentar método numérico, tolerancia y límites; informar el resultado aproximado y el fallo de convergencia o dominio inválido.",
+        "Comparar con soluciones analíticas conocidas y visualizar la región integrada."
+      ],
+      "tests": [
+        "Tests de integrales conocidas, signos, singularidades, límites y visualización."
+      ],
+      "status": "pending",
+      "notes": ""
+    },
+    {
+      "id": "F08",
+      "title": "Secciones y relación entre vistas",
+      "description": "Alcance inicial propuesto; concretar detalles antes de implementar.",
+      "depends_on": [
+        "F02",
+        "F03",
+        "F06"
+      ],
+      "acceptance": [
+        "Mostrar secciones planas de superficies o sólidos para planos de corte soportados y comunicar explícitamente sus límites.",
+        "Sincronizar el nivel de un plano horizontal con su curva de nivel y actualizar ambas vistas al editarlo.",
+        "Cubrir intersecciones vacías y tangencias sin presentar resultados espurios."
+      ],
+      "tests": [
+        "Tests de secciones conocidas, sincronización y casos límite."
+      ],
+      "status": "pending",
+      "notes": ""
+    },
+    {
+      "id": "F09",
+      "title": "Experiencia de trabajo y persistencia 2D/3D",
+      "description": "Alcance inicial propuesto; concretar detalles antes de implementar.",
+      "depends_on": [
+        "F02",
+        "F03",
+        "F04",
+        "F06"
+      ],
+      "acceptance": [
+        "Permitir crear, seleccionar, editar, ocultar y eliminar objetos nuevos desde la interfaz, con accesibilidad de teclado.",
+        "Guardar y restaurar objetos, dominios y parámetros con compatibilidad de documentos existentes; definir tratamiento de la cámara.",
+        "Verificar que errores de un objeto no inutilicen el resto del documento."
+      ],
+      "tests": [
+        "Tests de flujos UI, round-trip y compatibilidad con documentos existentes."
+      ],
+      "status": "pending",
+      "notes": ""
+    },
+    {
+      "id": "F10",
+      "title": "Herramientas del asistente para nuevas construcciones",
+      "description": "Alcance inicial propuesto; concretar detalles antes de implementar.",
+      "depends_on": [
+        "F02",
+        "F03",
+        "F04",
+        "F06",
+        "F09"
+      ],
+      "acceptance": [
+        "Exponer las operaciones soportadas mediante el registro y esquema de herramientas existente.",
+        "Validar argumentos y preservar el límite de aprobación: el asistente propone y las herramientas deterministas ejecutan.",
+        "Cubrir solicitudes inválidas y comprobar que las construcciones coinciden con las creadas desde la interfaz."
+      ],
+      "tests": [
+        "Tests de registry, validación, aprobación y equivalencia de resultados."
+      ],
+      "status": "pending",
+      "notes": ""
+    }
+  ]
+}

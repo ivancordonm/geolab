@@ -1,5 +1,6 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
+  Axis3D,
   Code2,
   PanelRight,
   PanelRightClose,
@@ -60,6 +61,7 @@ import type { GeometryDocument } from "./types/geometry";
 import type { FunctionGraph } from "./types/geometry";
 import type { ScriptErrorDetail } from "./types/script";
 
+const SurfaceStudio = lazy(() => import("./components/surfaces/SurfaceStudio"));
 const PolyhedronStudio = lazy(() => import("./components/polyhedra/PolyhedronStudio"));
 
 export const DEFAULT_CONSTRUCTION_SCRIPT = `A = Point(0, 0)
@@ -111,6 +113,15 @@ export function App() {
   }>({ message: null, error: startup.error });
   const [panelOpen, setPanelOpen] = useState(true);
   const [captureMode, setCaptureMode] = useState<"none" | "area">("none");
+  const [surfaceOpen, setSurfaceOpen] = useState(false);
+  const surfaceTrigger = useRef<HTMLButtonElement>(null);
+  const surfaceDialog = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!surfaceOpen) return;
+    const trigger = surfaceTrigger.current;
+    surfaceDialog.current?.focus();
+    return () => trigger?.focus();
+  }, [surfaceOpen]);
   const [activePolyhedron, setActivePolyhedron] = useState<PolyhedronDefinition | null>(null);
   const [pendingPolyhedron, setPendingPolyhedron] = useState<PolyhedronDefinition | null>(null);
 
@@ -247,7 +258,7 @@ export function App() {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
-      if (activePolyhedron !== null || pendingPolyhedron !== null) return;
+      if (surfaceOpen || activePolyhedron !== null || pendingPolyhedron !== null) return;
       if (
         (event.key === "Delete" || event.key === "Backspace") &&
         selectedObjectId !== null &&
@@ -276,6 +287,7 @@ export function App() {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [
+    surfaceOpen,
     activePolyhedron,
     pendingPolyhedron,
     constructionTools,
@@ -443,6 +455,18 @@ export function App() {
   // Controles de la tira izquierda (debajo del separador).
   const toolbarControls = (
     <>
+      <ToolbarTooltip label={t("surface.title")} instruction="z = f(x, y)">
+        <button
+          ref={surfaceTrigger}
+          type="button"
+          aria-label={t("surface.title")}
+          aria-haspopup="dialog"
+          onClick={() => setSurfaceOpen(true)}
+          className="flex items-center justify-center rounded-lg p-2 text-muted transition-colors hover:bg-accent-soft hover:text-accent-soft-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+        >
+          <Axis3D size={18} aria-hidden />
+        </button>
+      </ToolbarTooltip>
       <SettingsMenu theme={theme} onThemeToggle={toggleTheme} />
       <ToolbarTooltip label={t("app.undo.label")} instruction={t("app.undo.instruction")}>
         <button
@@ -512,8 +536,8 @@ export function App() {
     constructionTools.error !== null;
   const translatedInstruction = t(`toolbar.tools.${constructionTools.activeTool}.instruction`);
 
-  return (
-    <div className="relative h-screen w-screen overflow-hidden">
+  const workspace = (
+    <div inert={surfaceOpen} className="relative h-screen w-screen overflow-hidden">
       {sharing.viewingShared && (
         <div
           className="absolute left-1/2 top-3 z-20 -translate-x-1/2 max-w-[90vw] rounded-card border border-edge bg-surface/95 px-4 py-2 text-sm text-muted shadow-card backdrop-blur"
@@ -757,6 +781,31 @@ export function App() {
         </Suspense>
       )}
     </div>
+  );
+
+  return (
+    <>
+      {workspace}
+      {surfaceOpen && (
+        <div
+          ref={surfaceDialog}
+          role="dialog"
+          aria-modal="true"
+          aria-label={t("surface.title")}
+          tabIndex={-1}
+          className="fixed inset-0 z-[10000] bg-surface"
+          onKeyDown={(event) => {
+            // Keep Enter/Escape away from the underlying construction controller.
+            event.stopPropagation();
+            if (event.key === "Escape") setSurfaceOpen(false);
+          }}
+        >
+          <Suspense fallback={<div role="status">{t("surface.loading")}</div>}>
+            <SurfaceStudio onExit={() => setSurfaceOpen(false)} />
+          </Suspense>
+        </div>
+      )}
+    </>
   );
 }
 

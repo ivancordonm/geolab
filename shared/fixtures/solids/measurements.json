@@ -1,0 +1,22 @@
+{
+  "valid": [
+    {"solid": {"kind": "sphere", "radius": 2}, "area": 50.26548245743669, "volume": 33.510321638291124},
+    {"solid": {"kind": "cylinder", "radius": 2, "height": 5}, "area": 87.96459430051421, "volume": 62.83185307179586},
+    {"solid": {"kind": "cone", "radius": 3, "height": 4}, "area": 75.39822368615503, "volume": 37.69911184307752},
+    {"solid": {"kind": "prism", "width": 2, "depth": 3, "height": 4}, "area": 52, "volume": 24},
+    {"solid": {"kind": "prism", "width": 0.5, "depth": 0.5, "height": 0.5}, "area": 1.5, "volume": 0.125}
+  ],
+  "invalid": [
+    null, [], {}, {"kind": "torus", "radius": 1},
+    {"kind": "sphere", "radius": true},
+    {"kind": "sphere", "radius": "1"},
+    {"kind": "sphere", "radius": 1, "height": 2},
+    {"kind": "sphere", "radius": 0},
+    {"kind": "sphere", "radius": 1e150},
+    {"kind": "sphere", "radius": 1e-150},
+    {"kind": "cylinder", "radius": -1, "height": 2},
+    {"kind": "cone", "radius": 2, "height": 0},
+    {"kind": "prism", "width": 2, "height": 4},
+    {"kind": "prism", "width": 2, "depth": -3, "height": 4}
+  ]
+}

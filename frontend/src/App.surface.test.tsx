@@ -10,15 +10,21 @@ vi.mock("./components/surfaces/SurfaceStudio", () => ({
   ),
 }));
 
-it("isolates the surface studio and returns to the same 2D tool", async () => {
+vi.mock("./components/solids/SolidStudio", () => ({
+  default: ({ onExit }: { onExit: () => void }) => (
+    <button onClick={onExit}>Exit solids</button>
+  ),
+}));
+
+it.each(["surface", "solid"] as const)("isolates the %s studio and returns to the same 2D tool", async (studio) => {
   const user = userEvent.setup();
   render(<App />);
-  const trigger = screen.getByRole("button", { name: i18n.t("surface.title") });
+  const trigger = screen.getByRole("button", { name: i18n.t(`${studio}.title`) });
   const select = screen.getByRole("button", { name: "Select" });
   expect(select).toHaveAttribute("aria-pressed", "true");
   await user.click(trigger);
-  const close = await screen.findByRole("button", { name: "Exit surfaces" });
-  expect(screen.getByRole("dialog")).toHaveFocus();
+  const close = await screen.findByRole("button", { name: `Exit ${studio}s` });
+  expect(screen.getByRole("dialog", { name: i18n.t(`${studio}.title`) })).toHaveFocus();
   expect(trigger.closest("[inert]")).not.toBeNull();
   await user.keyboard("o");
   await user.click(close);

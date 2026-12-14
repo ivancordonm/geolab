@@ -35,7 +35,7 @@ export default tseslint.config(
     // args, position, …) as intrinsic JSX attributes that eslint-plugin-react
     // does not know about. Disable the DOM-oriented unknown-property check for
     // the r3f scene components only.
-    files: ["src/components/{polyhedra,surfaces}/**/*.tsx"],
+    files: ["src/components/{polyhedra,surfaces,solids}/**/*.tsx"],
     rules: {
       "react/no-unknown-property": "off",
     },

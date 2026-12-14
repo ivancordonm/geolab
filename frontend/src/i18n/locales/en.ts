@@ -1,4 +1,15 @@
 export const en = {
+  solid: {
+    autoFit: "Auto-fit to view",
+    kind: "Solid", sphere: "Sphere", cylinder: "Cylinder", cone: "Cone", prism: "Rectangular prism",
+    radius: "Radius (r)", height: "Height (h)", width: "Width (w)", depth: "Depth (d)",
+    area: "Total surface area", volume: "Volume",
+    invalid: "Enter positive dimensions within range. Showing the last valid solid.",
+    notSaved: "Local storage unavailable. Changes will not be saved.",
+    title: "3D solids",
+    instruction: "Explore volume and surface area",
+    loading: "Loading solids…",
+  },
   surface: {
     title: "3D surfaces and contours", contours: "Contours",
     levels: "Levels c (comma-separated)", spacing: "Approximate grid spacing",

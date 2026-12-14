@@ -60,3 +60,13 @@ Pruebas de concordancia TS/Python, tangencia en vértice rotado, degeneración
 y recuperación, arrastre de focos, persistencia y deshacer. make verify:
 338 pruebas backend y 541 frontend, lint, tipos y build correctos.
 Siguiente paso: concretar el alcance de F06 (sólidos 3D y sus medidas).
+
+## F06 — completada
+
+Visor orbital para esfera, cilindro, cono y prisma rectangular, reutilizando
+la malla del cubo. Área total y volumen con fórmulas y unidades en vivo.
+Se restaura el último sólido válido desde geolab.solid.v1; el documento 2D
+no cambia. Casos TS/Python en shared/fixtures/solids/measurements.json.
+Prisma verificado en navegador, incluida la altura editada tras recargar.
+make verify: 360 pruebas backend y 565 frontend, lint, tipos y build correctos.
+Siguiente paso: concretar F07 (volumen mediante integración).

@@ -62,7 +62,7 @@
     {
       "id": "F04",
       "title": "Cónicas en el plano",
-      "description": "Alcance inicial propuesto; concretar detalles antes de implementar.",
+      "description": "Cónicas mediante comandos con centro o vértice, semiejes o distancia focal positivos y rotación en grados.",
       "depends_on": [],
       "acceptance": [
         "Crear y representar elipse, parábola e hipérbola mediante ecuaciones o parámetros geométricos explícitos.",
@@ -70,10 +70,16 @@
         "Integrar objetos en el grafo determinista, serialización y evaluación TS/Python con fixtures compartidos."
       ],
       "tests": [
-        "Tests por familia, degeneraciones, transformaciones, persistencia y conformidad."
+        "shared/fixtures/conics.json",
+        "backend/tests/test_geometry_models.py",
+        "backend/tests/test_geometry_script.py",
+        "frontend/src/geometry/conformance.test.ts",
+        "frontend/src/geometry/conics.test.ts",
+        "frontend/src/components/geometry/ConicView.test.tsx",
+        "make verify"
       ],
-      "status": "pending",
-      "notes": ""
+      "status": "done",
+      "notes": "Ellipse, Hyperbola y Parabola por comandos con rotación en grados y posición explícita. Grafo TS/Python, persistencia y dibujo SVG verificados con make verify."
     },
     {
       "id": "F05",

@@ -7,6 +7,8 @@ from math import atan2
 from dataclasses import dataclass
 from typing import Literal
 
+from pydantic import ValidationError
+
 from app.geometry.engine import GeometryGraph, infer_inversion_result_kind
 from app.geometry.function_expression import (
     FunctionExpressionError,
@@ -24,6 +26,9 @@ from app.geometry.models import (
     CircleByCenterPointDefinition,
     CircleByCenterRadiusDefinition,
     CircleValue,
+    Conic,
+    CentralConicDefinition,
+    ParabolaDefinition,
     CircumscribedCircle,
     CircumscribedDefinition,
     Coordinate,
@@ -116,6 +121,9 @@ CommandName = Literal[
     "Translation",
     "Rotation",
     "Arc",
+    "Ellipse",
+    "Hyperbola",
+    "Parabola",
     "Function",
     "Polygon",
     "VectorPolygon",
@@ -150,6 +158,9 @@ SUPPORTED_COMMANDS: frozenset[str] = frozenset(
         "Translation",
         "Rotation",
         "Arc",
+        "Ellipse",
+        "Hyperbola",
+        "Parabola",
         "Function",
         "Polygon",
         "VectorPolygon",
@@ -774,6 +785,32 @@ def _build_object(
                 ),
             )
         ]
+
+    if command in ("Ellipse", "Hyperbola", "Parabola"):
+        _require_arity(statement, 4 if command == "Parabola" else 5)
+        nums = [
+            _parse_number(token, statement, argument_position=i)
+            for i, token in enumerate(arguments, start=1)
+        ]
+        try:
+            if command == "Parabola":
+                definition = ParabolaDefinition(
+                    type="parabola", x=nums[0], y=nums[1], p=nums[2], degrees=nums[3],
+                )
+            else:
+                definition = CentralConicDefinition(
+                    type="ellipse" if command == "Ellipse" else "hyperbola",
+                    x=nums[0], y=nums[1], a=nums[2], b=nums[3], degrees=nums[4],
+                )
+        except ValidationError as error:
+            issue = error.errors()[0]
+            _raise(
+                "invalid_conic",
+                f"{command} {issue['loc'][0]}: {issue['msg']}",
+                statement.line,
+                statement.source_line,
+            )
+        return [Conic(id=statement.target, label=statement.target, definition=definition)]
 
     if command == "Function":
         _require_arity(statement, 1)

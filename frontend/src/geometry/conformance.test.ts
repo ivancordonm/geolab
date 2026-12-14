@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import basicGeometry from "../../../shared/fixtures/basic-geometry.json";
+import conics from "../../../shared/fixtures/conics.json";
 import derivedConstructions from "../../../shared/fixtures/derived-constructions.json";
 import pointOnObject from "../../../shared/fixtures/point-on-object.json";
 import polygonsArcs from "../../../shared/fixtures/polygons-arcs.json";
@@ -15,6 +16,7 @@ interface ConformanceFixture {
 
 const FIXTURES: ReadonlyArray<readonly [string, ConformanceFixture]> = [
   ["basic-geometry", basicGeometry as unknown as ConformanceFixture],
+  ["conics", conics as unknown as ConformanceFixture],
   ["transformations", transformations as unknown as ConformanceFixture],
   ["derived-constructions", derivedConstructions as unknown as ConformanceFixture],
   ["polygons-arcs", polygonsArcs as unknown as ConformanceFixture],

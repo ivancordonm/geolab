@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal, TypeAlias
+from typing import Annotated, Literal, TypeAlias
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic.alias_generators import to_camel
@@ -289,6 +289,27 @@ class ArcThroughPointsDefinition(GeometryModel):
     point_b: str
 
 
+ConicNumber = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=-1e9, le=1e9)]
+ConicLength = Annotated[float, Field(strict=True, allow_inf_nan=False, ge=1e-9, le=1e9)]
+
+
+class ConicPlacement(GeometryModel):
+    x: ConicNumber
+    y: ConicNumber
+    degrees: ConicNumber
+
+
+class CentralConicDefinition(ConicPlacement):
+    type: Literal["ellipse", "hyperbola"]
+    a: ConicLength
+    b: ConicLength
+
+
+class ParabolaDefinition(ConicPlacement):
+    type: Literal["parabola"]
+    p: ConicLength
+
+
 class FunctionExpressionDefinition(GeometryModel):
     type: Literal["function_expression"] = "function_expression"
     expression: str
@@ -437,6 +458,11 @@ class Arc(GeometryObjectBase):
     definition: ArcThroughPointsDefinition
 
 
+class Conic(GeometryObjectBase):
+    kind: Literal["conic"] = "conic"
+    definition: CentralConicDefinition | ParabolaDefinition = Field(discriminator="type")
+
+
 class FunctionGraph(GeometryObjectBase):
     kind: Literal["function"] = "function"
     definition: FunctionExpressionDefinition
@@ -560,6 +586,7 @@ GeometryObject: TypeAlias = (
     | TranslatedObject
     | RotatedObject
     | Arc
+    | Conic
     | FunctionGraph
     | Polygon
     | Slider
@@ -700,6 +727,25 @@ class PolygonValue(GeometryModel):
     vertices: list[Coordinate]
 
 
+class ConicFrame(GeometryModel):
+    type: Literal["conic"] = "conic"
+    x: float
+    y: float
+    dx: float
+    dy: float
+
+
+class CentralConicValue(ConicFrame):
+    family: Literal["ellipse", "hyperbola"]
+    a: float
+    b: float
+
+
+class ParabolaValue(ConicFrame):
+    family: Literal["parabola"] = "parabola"
+    p: float
+
+
 class FunctionValue(GeometryModel):
     type: Literal["function"] = "function"
     expression: str
@@ -717,6 +763,8 @@ EvaluatedValue: TypeAlias = (
     | CircleValue
     | ArcValue
     | PolygonValue
+    | CentralConicValue
+    | ParabolaValue
     | FunctionValue
     | ScalarValue
     | UndefinedValue

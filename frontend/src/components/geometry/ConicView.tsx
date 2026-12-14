@@ -54,24 +54,29 @@ export function ConicView({ object, value, viewport, size, selected, onPointerDo
     Math.max(Math.abs(x), Math.abs(size.width - x)),
     Math.max(Math.abs(y), Math.abs(size.height - y)),
   ) + width;
-  const attrs = {
-    "data-object-id": object.id,
-    className: "geometry-function",
-    fill: "none",
-    style: { stroke: object.style?.color },
-    strokeWidth: width,
-    ...dashAttrs(object.style?.strokeDash),
-    onPointerDown,
-  };
+  const Shape = value.family === "ellipse" ? "ellipse" : "path";
+  const shapeProps = value.family === "ellipse"
+    ? { rx: value.a * scale, ry: value.b * scale }
+    : { d: value.family === "parabola"
+      ? parabolaPath(value.p * scale, radius)
+      : hyperbolaPath(value.a * scale, value.b * scale, radius) };
   return (
-    <g transform={`translate(${x} ${y}) rotate(${angle})`} className={selected ? "geometry-object--selected" : undefined}>
-      {value.family === "ellipse" ? (
-        <ellipse {...attrs} rx={value.a * scale} ry={value.b * scale} />
-      ) : (
-        <path {...attrs} d={value.family === "parabola"
-          ? parabolaPath(value.p * scale, radius)
-          : hyperbolaPath(value.a * scale, value.b * scale, radius)} />
-      )}
+    <g
+      data-object-id={object.id}
+      data-object-kind="conic"
+      transform={`translate(${x} ${y}) rotate(${angle})`}
+      className={selected ? "geometry-object--selected" : undefined}
+      onPointerDown={onPointerDown}
+    >
+      <Shape {...shapeProps} className="geometry-hit-target" fill="none" stroke="transparent" strokeWidth={16} />
+      <Shape
+        {...shapeProps}
+        className="geometry-function"
+        fill="none"
+        style={{ stroke: object.style?.color }}
+        strokeWidth={width}
+        {...dashAttrs(object.style?.strokeDash)}
+      />
     </g>
   );
 }

@@ -84,7 +84,7 @@
     {
       "id": "F05",
       "title": "Herramientas geométricas para cónicas",
-      "description": "Alcance inicial propuesto; concretar detalles antes de implementar.",
+      "description": "Construcción por comandos y desde el grupo existente de intersecciones: elipse e hipérbola por dos focos y un punto, parábola por foco y recta, propiedades e intersecciones dinámicas.",
       "depends_on": [
         "F04"
       ],
@@ -94,10 +94,20 @@
         "Recalcular dependientes al modificar objetos progenitores."
       ],
       "tests": [
-        "Tests de construcciones, propiedades, intersecciones y recomputación."
+        "backend/tests/test_geometry_models.py",
+        "backend/tests/test_geometry_script.py",
+        "shared/fixtures/conic_tools.json",
+        "frontend/src/geometry/conformance.test.ts",
+        "frontend/src/geometry/conicTools.test.ts",
+        "frontend/src/geometry/conicWorkflow.test.ts",
+        "frontend/src/geometry/constructionTools.test.ts",
+        "frontend/src/geometry/objectTranslation.test.ts",
+        "frontend/src/components/geometry/ConstructionToolbar.test.tsx",
+        "frontend/src/components/geometry/ConicView.test.tsx",
+        "frontend/src/components/geometry/ToolGroupButton.test.tsx"
       ],
-      "status": "pending",
-      "notes": ""
+      "status": "done",
+      "notes": "Grupo Intersecciones y cónicas ampliado sin botón adicional. Comandos, propiedades dependientes, cortes recta-cónica, persistencia y recálculo verificados en TS/Python. make verify superado."
     },
     {
       "id": "F06",

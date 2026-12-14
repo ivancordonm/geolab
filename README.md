@@ -47,6 +47,36 @@ In local coordinates (u, v), the middle arguments are:
 All arguments are finite numbers of magnitude at most 1e9; a, b and p
 must be at least 1e-9. Use the rotation to reverse the opening direction.
 
+### Constructing conics from objects
+
+Open **Intersections and conics** in the toolbar. For an ellipse or hyperbola,
+select the two foci, then a point on the curve. For a parabola, select the
+focus, then the directrix line. Choose Foci, Axes or Directrices and click
+a conic to construct its properties. Use Intersection with a line and a
+conic in either order. Moving an input updates the dependent objects.
+
+The equivalent script commands reference existing objects:
+
+```text
+A = Point(-3, 0)
+B = Point(3, 0)
+P = Point(0, 4)
+V = Point(2, 0)
+L = Line(A, B)
+e = Ellipse(A, B, P)
+h = Hyperbola(A, B, V)
+p = Parabola(P, L)
+F = Focus(e, 1)
+u = Axis(h, 2)
+d = Directrix(p, 1)
+I = Intersection(L, e, 1)
+J = Intersection(L, e, 2)
+```
+
+Use index 1 or 2 for individual results. A parabola has only one focus,
+axis and directrix (index 1). A circular ellipse has no finite directrix.
+The property commands also work on the numeric conics shown above.
+
 ## Architecture
 
 ```text

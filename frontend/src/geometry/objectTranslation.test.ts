@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import conics from "../../../shared/fixtures/conic_tools.json";
+import { importDocumentJson } from "../persistence/documentPersistence";
 import { GeometryGraph } from "./engine";
 import { exampleGeometryDocument } from "./example";
 import { collectFreePointAncestorIds, translateObjectDocument } from "./objectTranslation";
@@ -15,6 +17,13 @@ describe("collectFreePointAncestorIds", () => {
 });
 
 describe("translateObjectDocument", () => {
+  it.each([["F", "A"], ["G", "B"], ["H", "B"]])("drags the underlying focus of %s without moving other inputs", (marker, source) => {
+    const doc = importDocumentJson(JSON.stringify(conics.document));
+    const dragged = translateObjectDocument(doc, marker, 1, 2);
+    expect(dragged).not.toEqual(doc);
+    expect(dragged).toEqual(translateObjectDocument(doc, source, 1, 2));
+  });
+
   it("translates all free ancestor points of the selected object", () => {
     const translated = translateObjectDocument(exampleGeometryDocument, "AB", 1.5, -2);
     const graph = new GeometryGraph(translated);

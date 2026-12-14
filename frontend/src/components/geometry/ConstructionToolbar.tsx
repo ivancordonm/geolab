@@ -12,7 +12,11 @@ import {
   Diamond,
   Divide,
   Dot,
+  Ellipse,
   Equal,
+  Focus,
+  ScanLine,
+  createLucideIcon,
   Hexagon,
   Maximize2,
   Minus,
@@ -35,6 +39,13 @@ import type { ConstructionTool } from "../../geometry/constructionTools";
 import type { ToolGroupKey } from "../../i18n/locales/en";
 import { ToolGroupButton, type GroupToolOption } from "./ToolGroupButton";
 import { useTranslation } from "react-i18next";
+
+const Hyperbola = createLucideIcon("Hyperbola", [
+  ["path", { d: "M3 3 Q15 12 3 21 M21 3 Q9 12 21 21", key: "branches" }],
+]);
+const Parabola = createLucideIcon("Parabola", [
+  ["path", { d: "M3 3 Q12 39 21 3", key: "curve" }],
+]);
 
 interface ConstructionToolbarProps {
   activeTool: ConstructionTool;
@@ -90,6 +101,12 @@ const TOOLS: readonly ToolEntry[] = [
       { tool: "intersection", icon: Crosshair },
       { tool: "tangent", icon: Spline },
       { tool: "circumcircle", icon: CircleDot },
+      { tool: "ellipse", icon: Ellipse },
+      { tool: "hyperbola", icon: Hyperbola },
+      { tool: "parabola", icon: Parabola },
+      { tool: "conic_focus", icon: Focus },
+      { tool: "conic_axis", icon: Move },
+      { tool: "conic_directrix", icon: ScanLine },
     ],
   },
   { divider: true },

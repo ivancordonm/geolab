@@ -50,3 +50,13 @@ en direcciones cardinales, validación, persistencia JSON y scripts comprobados
 con shared/fixtures/conics.json. make verify superado: 326 pruebas backend,
 508 frontend, lint, tipos y build correctos.
 Siguiente paso: /next-feature F05 (herramientas geométricas para cónicas).
+
+## F05 — completada
+
+Grupo «Intersecciones y cónicas» ampliado a nueve herramientas sin añadir un
+botón. Elipse e hipérbola por focos y punto, parábola por foco y directriz.
+Focos, ejes, directrices y cortes recta-cónica en la barra y por comandos.
+Pruebas de concordancia TS/Python, tangencia en vértice rotado, degeneración
+y recuperación, arrastre de focos, persistencia y deshacer. make verify:
+338 pruebas backend y 541 frontend, lint, tipos y build correctos.
+Siguiente paso: concretar el alcance de F06 (sólidos 3D y sus medidas).

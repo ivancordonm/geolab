@@ -171,7 +171,7 @@ export function ToolGroupButton({
               role="menu"
               aria-label={label}
               onKeyDown={handleMenuKeyDown}
-              style={{ position: "fixed", top: pos.top, left: pos.left, width: MENU_WIDTH, zIndex: 9999 }}
+              style={{ position: "fixed", top: pos.top, left: pos.left, width: MENU_WIDTH, maxHeight: window.innerHeight - pos.top - 8, overflowY: "auto", zIndex: 9999 }}
               className="rounded-xl border border-edge bg-surface p-1.5 shadow-pop"
             >
               {tools.map(({ tool, label: toolLabel, instruction: toolInstruction, icon: Icon, shortcut }, index) => {

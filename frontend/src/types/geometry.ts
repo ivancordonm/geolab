@@ -209,10 +209,40 @@ export interface Arc extends GeometryObjectBase {
 /** (x, y) is the center or vertex. Degrees rotate the local +u axis counterclockwise. */
 export interface Conic extends GeometryObjectBase {
   kind: "conic";
-  definition: { x: number; y: number; degrees: number } & (
+  definition:
+    | { type: "ellipse_foci" | "hyperbola_foci"; focusA: GeometryObjectId; focusB: GeometryObjectId; point: GeometryObjectId }
+    | { type: "parabola_focus"; focus: GeometryObjectId; line: GeometryObjectId }
+    | ExplicitConicDefinition;
+}
+
+export type ExplicitConicDefinition = { x: number; y: number; degrees: number } & (
     | { type: "ellipse" | "hyperbola"; a: number; b: number }
     | { type: "parabola"; p: number }
   );
+
+interface ConicElementDefinition {
+  conic: GeometryObjectId;
+  index: 1 | 2;
+}
+
+export interface ConicFocus extends GeometryObjectBase {
+  kind: "point";
+  definition: ConicElementDefinition & { type: "conic_focus" };
+}
+
+export interface ConicAxis extends GeometryObjectBase {
+  kind: "line";
+  definition: ConicElementDefinition & { type: "conic_axis" };
+}
+
+export interface ConicDirectrix extends GeometryObjectBase {
+  kind: "line";
+  definition: ConicElementDefinition & { type: "conic_directrix" };
+}
+
+export interface IntersectionConic extends GeometryObjectBase {
+  kind: "point";
+  definition: ConicElementDefinition & { type: "intersection_conic"; line: GeometryObjectId };
 }
 
 export interface FunctionGraph extends GeometryObjectBase {
@@ -299,6 +329,10 @@ export type GeometryObject =
   | RotatedObject<"polygon">
   | Arc
   | Conic
+  | ConicFocus
+  | ConicAxis
+  | ConicDirectrix
+  | IntersectionConic
   | FunctionGraph
   | Polygon
   | Slider

@@ -55,6 +55,12 @@ export type ConstructionTool =
   | "parallel"
   | "perpendicular"
   | "intersection"
+  | "ellipse"
+  | "hyperbola"
+  | "parabola"
+  | "conic_focus"
+  | "conic_axis"
+  | "conic_directrix"
   | "perp_bisector"
   | "angle_bisector"
   | "circumcircle"
@@ -117,7 +123,13 @@ export const TOOL_INSTRUCTIONS: Record<ConstructionTool, string> = {
   midpoint: "Click two points or empty spots to construct their midpoint.",
   parallel: "Select a point or click an empty spot, then select an existing line.",
   perpendicular: "Select a point or click an empty spot, then select an existing line.",
-  intersection: "Click two lines or circles to compute their intersection.",
+  intersection: "Select two lines or circles, or a line and a conic.",
+  ellipse: "Select two foci and a point on the ellipse.",
+  hyperbola: "Select two foci and a point on the hyperbola.",
+  parabola: "Select a focus and its directrix line.",
+  conic_focus: "Select a conic to construct its foci.",
+  conic_axis: "Select a conic to construct its axes.",
+  conic_directrix: "Select a conic to construct its directrices.",
   perp_bisector: "Click two points to draw their perpendicular bisector.",
   angle_bisector: "Click the first arm point, then the vertex, then the second arm point.",
   circumcircle: "Click three points to draw the circumscribed circle.",
@@ -139,7 +151,7 @@ export const TOOL_INSTRUCTIONS: Record<ConstructionTool, string> = {
   icosahedron: "Regular icosahedron construction will be available soon.",
 };
 
-type RequiredKind = "point" | "line" | "circle" | "line_or_circle" | "invertible";
+type RequiredKind = "point" | "line" | "circle" | "conic" | "intersectable" | "invertible";
 
 const MULTI_STEP_REQUIREMENTS: Partial<Record<ConstructionTool, readonly RequiredKind[]>> = {
   segment: ["point", "point"],
@@ -148,7 +160,13 @@ const MULTI_STEP_REQUIREMENTS: Partial<Record<ConstructionTool, readonly Require
   midpoint: ["point", "point"],
   parallel: ["point", "line"],
   perpendicular: ["point", "line"],
-  intersection: ["line_or_circle", "line_or_circle"],
+  intersection: ["intersectable", "intersectable"],
+  ellipse: ["point", "point", "point"],
+  hyperbola: ["point", "point", "point"],
+  parabola: ["point", "line"],
+  conic_focus: ["conic"],
+  conic_axis: ["conic"],
+  conic_directrix: ["conic"],
   perp_bisector: ["point", "point"],
   angle_bisector: ["point", "point", "point"],
   circumcircle: ["point", "point", "point"],
@@ -166,12 +184,12 @@ function kindMatches(kind: GeometryObject["kind"], required: RequiredKind): bool
   if (required === "invertible") {
     return kind === "point" || kind === "line" || kind === "circle" || kind === "segment" || kind === "polygon";
   }
-  if (required === "line_or_circle") return kind === "line" || kind === "circle";
+  if (required === "intersectable") return kind === "line" || kind === "circle" || kind === "conic";
   return kind === required;
 }
 
 function formatKind(required: RequiredKind): string {
-  if (required === "line_or_circle") return "line or circle";
+  if (required === "intersectable") return "line, circle, or conic";
   if (required === "invertible") return "point, line, circle, segment, or polygon";
   return required;
 }
@@ -185,6 +203,12 @@ function toolLabel(tool: ConstructionTool): string {
     parallel: "Parallel line",
     perpendicular: "Perpendicular line",
     intersection: "Intersection",
+    ellipse: "Ellipse",
+    hyperbola: "Hyperbola",
+    parabola: "Parabola",
+    conic_focus: "Foci",
+    conic_axis: "Axes",
+    conic_directrix: "Directrices",
     perp_bisector: "Perpendicular bisector",
     angle_bisector: "Angle bisector",
     circumcircle: "Circumcircle",
@@ -469,6 +493,12 @@ export class ConstructionToolController {
     if (!kindMatches(object.kind, requiredKind)) {
       return this.fail(`Select a ${formatKind(requiredKind)} for step ${step + 1}.`);
     }
+    if (this.stateValue.activeTool === "intersection" && step === 1) {
+      const firstKind = document.objects.find(o => o.id === this.stateValue.selectedObjectIds[0])?.kind;
+      if ((firstKind === "conic" && object.kind !== "line") || (object.kind === "conic" && firstKind !== "line")) {
+        return this.fail("A conic can only be intersected with a line.");
+      }
+    }
     if (this.stateValue.activeTool === "homothety_scalar" && step === 1 && this.stateValue.homothetyRatio === 0 && object.kind !== "point") {
       return this.fail("A zero homothety ratio is only supported for points.");
     }
@@ -517,7 +547,7 @@ export class ConstructionToolController {
   ): GeometryObjectGroup | undefined {
     const removed = new Set(removedObjectIds);
     const inputIds = this.createdDuringOperationIds.filter((id) => !removed.has(id));
-    const multiPrimary = tool === "intersection" || tool === "inversion" || tool === "tangent";
+    const multiPrimary = tool === "intersection" || tool === "inversion" || tool === "tangent" || tool.startsWith("conic_");
     const primaryIds = new Set(
       multiPrimary
         ? constructions.filter((object) => object.visible).map((object) => object.id)
@@ -592,7 +622,34 @@ function createConstruction(
       return [obj];
     }
 
-    // ─── New: intersections ─────────────────────────────────────────────
+    case "ellipse":
+    case "hyperbola": {
+      const id = nextObjectId(document, tool === "ellipse" ? "e" : "h");
+      return [{
+        id, label: id, kind: "conic", visible: true,
+        definition: { type: tool === "ellipse" ? "ellipse_foci" : "hyperbola_foci", focusA: first, focusB: second, point: third },
+      }];
+    }
+    case "parabola": {
+      const id = nextObjectId(document, "p");
+      return [{ id, label: id, kind: "conic", visible: true, definition: { type: "parabola_focus", focus: first, line: second } }];
+    }
+    case "conic_focus":
+    case "conic_axis":
+    case "conic_directrix": {
+      const family = document.objects.find(o => o.id === first)?.definition.type;
+      const prefix = tool === "conic_focus" ? "F" : tool === "conic_axis" ? "ax" : "d";
+      const element = (id: string, index: 1 | 2): GeometryObject => {
+        const base = { id, label: id, visible: true };
+        const refs = { conic: first, index };
+        if (tool === "conic_focus") return { ...base, kind: "point", definition: { type: "conic_focus", ...refs } };
+        if (tool === "conic_axis") return { ...base, kind: "line", definition: { type: "conic_axis", ...refs } };
+        return { ...base, kind: "line", definition: { type: "conic_directrix", ...refs } };
+      };
+      const primary = element(nextObjectId(document, prefix), 1);
+      if (family === "parabola" || family === "parabola_focus") return [primary];
+      return [primary, element(nextObjectId(document, prefix, [primary.id]), 2)];
+    }
 
     case "intersection": {
       const objA = document.objects.find((o) => o.id === first);
@@ -605,10 +662,16 @@ function createConstruction(
         const pt: IntersectionLL = { id, label: id, kind: "point", visible: true, definition: { type: "intersection_ll", lineA: first, lineB: second } };
         return [pt];
       }
-      // Two-solution case (LC or CC): allocate two IDs
+      // Allocate both branches so edits can turn a tangent into a secant.
       const id1 = nextObjectId(document, "Q");
-      const fakeDoc: GeometryDocument = { ...document, objects: [...document.objects, { id: id1, label: id1 } as unknown as GeometryObject] };
-      const id2 = nextObjectId(fakeDoc, "Q");
+      const id2 = nextObjectId(document, "Q", [id1]);
+      if (objA.kind === "conic" || objB.kind === "conic") {
+        const [conic, line] = objA.kind === "conic" ? [first, second] : [second, first];
+        return [id1, id2].map((id, i): GeometryObject => ({
+          id, label: id, kind: "point", visible: true,
+          definition: { type: "intersection_conic", line, conic, index: i === 0 ? 1 : 2 },
+        }));
+      }
       if (objA.kind !== "circle" || objB.kind !== "circle") {
         const [lineId, circleId] = objA.kind === "line" ? [first, second] : [second, first];
         const p1: IntersectionLC = { id: id1, label: id1, kind: "point", visible: true, definition: { type: "intersection_lc", line: lineId, circle: circleId, index: 1 } };
@@ -629,8 +692,7 @@ function createConstruction(
       const pointId = objA.kind === "point" ? first : second;
       const circleId = objA.kind === "circle" ? first : second;
       const id1 = nextObjectId(document, "t");
-      const fakeDoc: GeometryDocument = { ...document, objects: [...document.objects, { id: id1, label: id1 } as unknown as GeometryObject] };
-      const id2 = nextObjectId(fakeDoc, "t");
+      const id2 = nextObjectId(document, "t", [id1]);
       const l1: TangentFromPoint = { id: id1, label: id1, kind: "line", visible: true, definition: { type: "tangent_pc", point: pointId, circle: circleId, index: 1 } };
       const l2: TangentFromPoint = { id: id2, label: id2, kind: "line", visible: true, definition: { type: "tangent_pc", point: pointId, circle: circleId, index: 2 } };
       return [l1, l2];
@@ -1426,8 +1488,9 @@ function nextPointLabel(document: GeometryDocument): string {
   return nextObjectId(document, "P");
 }
 
-function nextObjectId(document: GeometryDocument, prefix: string): string {
+function nextObjectId(document: GeometryDocument, prefix: string, reserved: readonly string[] = []): string {
   const occupied = new Set(document.objects.flatMap((object) => [object.id, object.label]));
+  for (const id of reserved) occupied.add(id);
   let index = 1;
   while (occupied.has(`${prefix}${index}`)) {
     index += 1;

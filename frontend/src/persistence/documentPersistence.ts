@@ -236,6 +236,25 @@ function objectToScript(
       return `${variable} = Rotation(${reference(object.definition.object ?? object.definition.point!)}, ${reference(object.definition.center)}, ${formatNumber(object.definition.degrees)})`;
     case "arc_through_points":
       return `${variable} = Arc(${reference(object.definition.pointA)}, ${reference(object.definition.pointMid)}, ${reference(object.definition.pointB)})`;
+    case "ellipse_foci":
+    case "hyperbola_foci": {
+      const def = object.definition;
+      const command = def.type === "ellipse_foci" ? "Ellipse" : "Hyperbola";
+      return `${variable} = ${command}(${reference(def.focusA)}, ${reference(def.focusB)}, ${reference(def.point)})`;
+    }
+    case "parabola_focus":
+      return `${variable} = Parabola(${reference(object.definition.focus)}, ${reference(object.definition.line)})`;
+    case "conic_focus":
+    case "conic_axis":
+    case "conic_directrix": {
+      const def = object.definition;
+      const command = { conic_focus: "Focus", conic_axis: "Axis", conic_directrix: "Directrix" }[def.type];
+      return `${variable} = ${command}(${reference(def.conic)}, ${def.index})`;
+    }
+    case "intersection_conic": {
+      const def = object.definition;
+      return `${variable} = Intersection(${reference(def.line)}, ${reference(def.conic)}, ${def.index})`;
+    }
     case "ellipse":
     case "hyperbola":
     case "parabola": {

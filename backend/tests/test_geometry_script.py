@@ -860,3 +860,104 @@ def test_conic_requires_explicit_degrees() -> None:
     with pytest.raises(ConstructionScriptError) as error:
         evaluate_script("Parabola(0,0,1)")
     assert error.value.diagnostic.code == "invalid_arity"
+
+
+def test_conic_tools_recompute_and_recover_after_degeneracy() -> None:
+    document, values = evaluate_script("""A = Point(-3,0)
+B = Point(3,0)
+P = Point(0,4)
+e = Ellipse(A,B,P)
+D = Directrix(e,2)
+L = Line(A,B)
+I = Intersection(e,L,1)
+""")
+    assert values["D"].c == pytest.approx(-25/3)
+    assert values["I"].x == pytest.approx(-5)
+    graph = GeometryGraph(document)
+    invalid = graph.move_free_point("P", 0, 0).values
+    assert invalid["e"].code == "degenerate_conic"
+    assert invalid["I"].code == "parent_undefined"
+    moved = graph.move_free_point("P", 0, 1).values
+    assert moved["D"].c == pytest.approx(-10/3)
+    assert moved["I"].x == pytest.approx(-(10**0.5))
+
+
+def test_conic_tools_vertical_major_axis_and_circle() -> None:
+    _, values = evaluate_script("""e = Ellipse(1,2,4,5,0)
+F = Focus(e,1)
+D = Directrix(e,2)
+c = Ellipse(1,2,5,5,0)
+G = Focus(c,2)
+d = Directrix(c,1)
+""")
+    assert (values["F"].x, values["F"].y) == (1, -1)
+    assert values["D"].c == pytest.approx(-2-25/3)
+    assert (values["G"].x, values["G"].y) == (1, 2)
+    assert values["d"].code == "undefined_conic_element"
+
+
+@pytest.mark.parametrize(("curve", "height", "x"), [
+    ("Ellipse(0,0,5,4,0)", 4, 0),
+    ("Ellipse(0,0,5,4,0)", 5, None),
+    ("Parabola(0,0,1,0)", 4, 4),
+    ("Hyperbola(0,0,3,4,90)", 2, None),
+])
+def test_single_or_missing_line_conic_intersections(curve, height, x) -> None:
+    _, values = evaluate_script(f"""e = {curve}
+A = Point(0,{height})
+B = Point(1,{height})
+L = Line(A,B)
+I = Intersection(e,L,1)
+J = Intersection(L,e,2)
+""")
+    if x is None:
+        assert values["I"].code == "no_intersection"
+    else:
+        assert values["I"].x == pytest.approx(x)
+        assert values["I"].y == pytest.approx(height)
+    assert values["J"].code == "no_intersection"
+
+
+def test_inline_foci_and_asymptote_parallel_intersections() -> None:
+    _, values = evaluate_script("""h = Hyperbola((-5,0), (5,0), (3,0))
+L = Line((0,0), (3,4))
+M = Line((0,4), (3,8))
+I = Intersection(L,h,1)
+J = Intersection(M,h,1)
+K = Intersection(M,h,2)
+""")
+    assert values["I"].code == "no_intersection"
+    assert values["J"].x == pytest.approx(-3)
+    assert values["J"].y == pytest.approx(0)
+    assert values["K"].code == "no_intersection"
+
+
+def test_parabola_recomputes_when_focus_crosses_directrix() -> None:
+    document, values = evaluate_script("""A = Point(0,4)
+L = Line((-1,0), (1,0))
+p = Parabola(A,L)
+F = Focus(p,1)
+D = Directrix(p,1)
+X = Axis(p,2)
+""")
+    assert values["p"].dy == 1
+    assert values["X"].code == "undefined_conic_element"
+    graph = GeometryGraph(document)
+    assert graph.move_free_point("A", 0, 0).values["p"].code == "degenerate_conic"
+    moved = graph.move_free_point("A", 0, -6).values
+    assert moved["p"].dy == -1
+    assert moved["p"].y == -3
+    assert moved["F"].y == -6
+    assert moved["D"] == moved["L"]
+
+
+@pytest.mark.parametrize("curve", ["Parabola(1,2,1,45)", "Ellipse(0,1,1.4142135623730951,1,45)"])
+def test_rotated_vertex_tangent_has_only_one_intersection(curve) -> None:
+    _, values = evaluate_script(f"""k = {curve}
+L = Line((1,2), (0,3))
+I = Intersection(L,k,1)
+J = Intersection(L,k,2)
+""")
+    assert values["I"].x == pytest.approx(1)
+    assert values["I"].y == pytest.approx(2)
+    assert values["J"].code == "no_intersection"

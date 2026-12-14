@@ -112,7 +112,7 @@
     {
       "id": "F06",
       "title": "Sólidos 3D y sus medidas",
-      "description": "Alcance inicial propuesto; concretar detalles antes de implementar.",
+      "description": "Visor orbital independiente para esfera, cilindro y cono rectos y prisma rectangular, con edición en vivo, fórmulas y guardado local del último sólido válido.",
       "depends_on": [],
       "acceptance": [
         "Crear y visualizar sólidos acotados iniciales: esfera, cilindro, cono y prisma, reutilizando poliedros existentes cuando corresponda.",
@@ -120,10 +120,14 @@
         "Rechazar dimensiones inválidas y mantener estado y medidas al editar o guardar el sólido."
       ],
       "tests": [
-        "Tests de fórmulas, parámetros inválidos, edición y persistencia."
+        "backend/tests/test_solid.py",
+        "frontend/src/geometry/solid.test.ts",
+        "shared/fixtures/solids/measurements.json",
+        "frontend/src/components/solids/SolidStudio.test.tsx",
+        "frontend/src/App.surface.test.tsx"
       ],
-      "status": "pending",
-      "notes": ""
+      "status": "done",
+      "notes": "Fórmulas y validación TS/Python, visor orbital y persistencia local independientes del documento 2D. make verify superado y prisma comprobado en navegador."
     },
     {
       "id": "F07",

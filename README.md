@@ -26,6 +26,27 @@ code validates and applies it**.
 - Deterministic tool discovery/execution over REST and a stateless MCP
   Streamable HTTP endpoint with SVG/PNG/JSON export and a geometry widget.
 
+## Solid measurements
+
+Open **3D solids** (the cylinder icon), choose a shape and edit its dimensions.
+Drag to orbit and scroll to zoom. The viewer automatically fits each solid.
+Only the last valid shape and dimensions are stored locally in this browser,
+independently of 2D and cloud documents.
+
+Use the same length unit (u) for radius **r**, height **h**, width **w** and
+depth **d**. All dimensions must be positive and finite. The formulas include
+all bases and use the original dimensions, not the triangles in the 3D view.
+
+| Solid | Total surface area (u²) | Volume (u³) |
+| --- | --- | --- |
+| Sphere | 4πr² | 4πr³ / 3 |
+| Right circular cylinder | 2πr(r + h) | πr²h |
+| Right circular cone | πr(r + √(r² + h²)) | πr²h / 3 |
+| Right rectangular prism | 2(wd + wh + dh) | wdh |
+
+Both runtimes reject dimensions that yield zero or non-finite measurements.
+See `shared/fixtures/solids/measurements.json` for examples of valid and invalid inputs.
+
 ## Plane conics
 
 Enter one command in the Objects panel or paste these lines in the script editor:

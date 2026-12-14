@@ -2,6 +2,17 @@ import type { TranslationShape } from "./en";
 import { en } from "./en";
 
 export const es = {
+  solid: {
+    autoFit: "Escala ajustada a la vista",
+    kind: "Sólido", sphere: "Esfera", cylinder: "Cilindro", cone: "Cono", prism: "Prisma rectangular",
+    radius: "Radio (r)", height: "Altura (h)", width: "Ancho (w)", depth: "Fondo (d)",
+    area: "Área total", volume: "Volumen",
+    invalid: "Introduce dimensiones positivas dentro del rango. Se muestra el último sólido válido.",
+    notSaved: "El almacenamiento local no está disponible. No se guardarán los cambios.",
+    title: "Sólidos 3D",
+    instruction: "Explora el volumen y el área de superficie",
+    loading: "Cargando sólidos…",
+  },
   surface: {
     title: "Superficies 3D y curvas de nivel", contours: "Curvas de nivel",
     levels: "Niveles c (separados por comas)", spacing: "Paso de malla aproximado",

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   Axis3D,
+  Cylinder,
   Code2,
   PanelRight,
   PanelRightClose,
@@ -61,6 +62,7 @@ import type { GeometryDocument } from "./types/geometry";
 import type { FunctionGraph } from "./types/geometry";
 import type { ScriptErrorDetail } from "./types/script";
 
+const SolidStudio = lazy(() => import("./components/solids/SolidStudio"));
 const SurfaceStudio = lazy(() => import("./components/surfaces/SurfaceStudio"));
 const PolyhedronStudio = lazy(() => import("./components/polyhedra/PolyhedronStudio"));
 
@@ -113,15 +115,16 @@ export function App() {
   }>({ message: null, error: startup.error });
   const [panelOpen, setPanelOpen] = useState(true);
   const [captureMode, setCaptureMode] = useState<"none" | "area">("none");
-  const [surfaceOpen, setSurfaceOpen] = useState(false);
+  const [studio, setStudio] = useState<"surface" | "solid" | null>(null);
+  const solidTrigger = useRef<HTMLButtonElement>(null);
   const surfaceTrigger = useRef<HTMLButtonElement>(null);
-  const surfaceDialog = useRef<HTMLDivElement>(null);
+  const studioDialog = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!surfaceOpen) return;
-    const trigger = surfaceTrigger.current;
-    surfaceDialog.current?.focus();
+    if (!studio) return;
+    const trigger = studio === "surface" ? surfaceTrigger.current : solidTrigger.current;
+    studioDialog.current?.focus();
     return () => trigger?.focus();
-  }, [surfaceOpen]);
+  }, [studio]);
   const [activePolyhedron, setActivePolyhedron] = useState<PolyhedronDefinition | null>(null);
   const [pendingPolyhedron, setPendingPolyhedron] = useState<PolyhedronDefinition | null>(null);
 
@@ -258,7 +261,7 @@ export function App() {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
-      if (surfaceOpen || activePolyhedron !== null || pendingPolyhedron !== null) return;
+      if (studio || activePolyhedron !== null || pendingPolyhedron !== null) return;
       if (
         (event.key === "Delete" || event.key === "Backspace") &&
         selectedObjectId !== null &&
@@ -287,7 +290,7 @@ export function App() {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [
-    surfaceOpen,
+    studio,
     activePolyhedron,
     pendingPolyhedron,
     constructionTools,
@@ -461,10 +464,22 @@ export function App() {
           type="button"
           aria-label={t("surface.title")}
           aria-haspopup="dialog"
-          onClick={() => setSurfaceOpen(true)}
+          onClick={() => setStudio("surface")}
           className="flex items-center justify-center rounded-lg p-2 text-muted transition-colors hover:bg-accent-soft hover:text-accent-soft-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
         >
           <Axis3D size={18} aria-hidden />
+        </button>
+      </ToolbarTooltip>
+      <ToolbarTooltip label={t("solid.title")} instruction={t("solid.instruction")}>
+        <button
+          ref={solidTrigger}
+          type="button"
+          aria-label={t("solid.title")}
+          aria-haspopup="dialog"
+          onClick={() => setStudio("solid")}
+          className="flex items-center justify-center rounded-lg p-2 text-muted transition-colors hover:bg-accent-soft hover:text-accent-soft-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+        >
+          <Cylinder size={18} aria-hidden />
         </button>
       </ToolbarTooltip>
       <SettingsMenu theme={theme} onThemeToggle={toggleTheme} />
@@ -537,7 +552,7 @@ export function App() {
   const translatedInstruction = t(`toolbar.tools.${constructionTools.activeTool}.instruction`);
 
   const workspace = (
-    <div inert={surfaceOpen} className="relative h-screen w-screen overflow-hidden">
+    <div inert={studio !== null} className="relative h-screen w-screen overflow-hidden">
       {sharing.viewingShared && (
         <div
           className="absolute left-1/2 top-3 z-20 -translate-x-1/2 max-w-[90vw] rounded-card border border-edge bg-surface/95 px-4 py-2 text-sm text-muted shadow-card backdrop-blur"
@@ -786,22 +801,26 @@ export function App() {
   return (
     <>
       {workspace}
-      {surfaceOpen && (
+      {studio && (
         <div
-          ref={surfaceDialog}
+          ref={studioDialog}
           role="dialog"
           aria-modal="true"
-          aria-label={t("surface.title")}
+          aria-label={t(`${studio}.title`)}
           tabIndex={-1}
           className="fixed inset-0 z-[10000] bg-surface"
           onKeyDown={(event) => {
             // Keep Enter/Escape away from the underlying construction controller.
             event.stopPropagation();
-            if (event.key === "Escape") setSurfaceOpen(false);
+            if (event.key === "Escape") setStudio(null);
           }}
         >
-          <Suspense fallback={<div role="status">{t("surface.loading")}</div>}>
-            <SurfaceStudio onExit={() => setSurfaceOpen(false)} />
+          <Suspense fallback={<div role="status">{t(`${studio}.loading`)}</div>}>
+            {studio === "surface" ? (
+              <SurfaceStudio onExit={() => setStudio(null)} />
+            ) : (
+              <SolidStudio onExit={() => setStudio(null)} />
+            )}
           </Suspense>
         </div>
       )}

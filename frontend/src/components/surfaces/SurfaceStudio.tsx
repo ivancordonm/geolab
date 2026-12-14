@@ -1,4 +1,5 @@
-import { Component, type ReactNode, useEffect, useRef, useState } from "react";
+import { CanvasBoundary } from "../CanvasBoundary";
+import { useEffect, useRef, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import type { OrbitControls as Controls } from "three-stdlib";
@@ -10,12 +11,6 @@ import type { ContourData } from "../../geometry/contours";
 import type { PlotRequest } from "./surface.worker";
 import { ContourPlot } from "./ContourPlot";
 import { SurfaceMesh } from "./SurfaceMesh";
-
-class CanvasBoundary extends Component<{ children: ReactNode; fallback: ReactNode }> {
-  state = { failed: false };
-  static getDerivedStateFromError() { return { failed: true }; }
-  render() { return this.state.failed ? this.props.fallback : this.props.children; }
-}
 
 const initial: BivariateDefinition = {
   version: 1, expression: "sin(x)*cos(y)", domain: { x: [-5, 5], y: [-5, 5] }, parameters: {},

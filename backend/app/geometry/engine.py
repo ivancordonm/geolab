@@ -1000,7 +1000,7 @@ def _normalize_angle(angle: float) -> float:
     return normalized
 
 
-def _arc_angular_range(arc: ArcValue) -> tuple[float, float]:
+def arc_angular_range(arc: ArcValue) -> tuple[float, float]:
     """Returns (start_angle, sweep). sweep > 0: CCW from start to end (through mid); sweep < 0: CW."""
     start_angle = atan2(arc.start.y - arc.center.y, arc.start.x - arc.center.x)
     mid_angle = atan2(arc.mid.y - arc.center.y, arc.mid.x - arc.center.x)
@@ -1016,7 +1016,7 @@ def _arc_angular_range(arc: ArcValue) -> tuple[float, float]:
 
 
 def _clamp_angle_to_arc(arc: ArcValue, angle: float) -> float:
-    start_angle, sweep = _arc_angular_range(arc)
+    start_angle, sweep = arc_angular_range(arc)
     if sweep >= 0:
         ccw_from_start = _normalize_angle(angle - start_angle)
         if ccw_from_start <= sweep:

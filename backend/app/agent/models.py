@@ -4,9 +4,17 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 
-from app.geometry.models import EvaluatedValue, GeometryDocument, GeometryModel, GeometryObject
+from app.geometry.models import (
+    ConicLength,
+    ConicNumber,
+    Coordinate,
+    EvaluatedValue,
+    GeometryDocument,
+    GeometryModel,
+    GeometryObject,
+)
 
 
 class GraphObjectView(GeometryModel):
@@ -142,7 +150,7 @@ class VectorPolygonConstructionInput(GeometryModel):
     object_id: str
     label: str | None = None
     anchor: str
-    offsets: list[dict[str, float]]
+    offsets: list[Coordinate]
 
 
 class SliderConstructionInput(GeometryModel):
@@ -214,8 +222,73 @@ class HomothetyConstructionInput(GeometryModel):
     object_id: str
     label: str | None = None
     center: str
-    point: str
+    # `point` is the original name, from when only points could be scaled.
+    source: str = Field(validation_alias=AliasChoices("source", "point"))
     ratio: float
+
+
+class HomothetyByPointConstructionInput(GeometryModel):
+    object_id: str
+    label: str | None = None
+    center: str
+    source: str
+    ratio_point: str
+
+
+class CircleByRadiusConstructionInput(GeometryModel):
+    object_id: str
+    label: str | None = None
+    center: str
+    radius: str
+
+
+class CentralConicConstructionInput(GeometryModel):
+    object_id: str
+    label: str | None = None
+    x: ConicNumber
+    y: ConicNumber
+    a: ConicLength
+    b: ConicLength
+    degrees: ConicNumber = 0
+
+
+class ParabolaConstructionInput(GeometryModel):
+    object_id: str
+    label: str | None = None
+    x: ConicNumber
+    y: ConicNumber
+    p: ConicLength
+    degrees: ConicNumber = 0
+
+
+class FocalConicConstructionInput(GeometryModel):
+    object_id: str
+    label: str | None = None
+    focus_a: str
+    focus_b: str
+    point: str
+
+
+class FocalParabolaConstructionInput(GeometryModel):
+    object_id: str
+    label: str | None = None
+    focus: str
+    line: str
+
+
+class ConicElementConstructionInput(GeometryModel):
+    object_id: str
+    label: str | None = None
+    conic: str
+    index: Literal[1, 2]
+
+
+class ConicLineIntersectionInput(GeometryModel):
+    object_id: str
+    label: str | None = None
+    conic: str
+    line: str
+    index: Literal[1, 2]
 
 
 class InversionConstructionInput(GeometryModel):
@@ -236,6 +309,8 @@ class PolygonVertexConstructionInput(GeometryModel):
     label: str | None = None
     polygon: str
     index: int
+
+
 class ValidateConstructionInput(GeometryModel):
     document: GeometryDocument | None = None
 
@@ -253,9 +328,16 @@ class MutationToolOutput(GeometryModel):
     graph: GraphView
 
 
+class UndefinedObjectView(GeometryModel):
+    id: str
+    code: str
+    message: str
+
+
 class ValidationToolOutput(GeometryModel):
     valid: bool
     revision: int
+    undefined_objects: tuple[UndefinedObjectView, ...] = ()
     graph: GraphView
 
 

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import math
 import re
+from collections.abc import Callable
 
 from sympy import E, Float, Integer, Symbol, pi
 from sympy.core.expr import Expr
@@ -82,7 +84,76 @@ class FunctionExpressionError(ValueError):
     """Raised when a function expression uses unsupported syntax."""
 
 
+_REAL_FUNCTIONS: dict[str, Callable[[float], float]] = {
+    "Abs": abs,
+    "acos": math.acos,
+    "acosh": math.acosh,
+    "asin": math.asin,
+    "asinh": math.asinh,
+    "atan": math.atan,
+    "atanh": math.atanh,
+    "ceiling": math.ceil,
+    "cos": math.cos,
+    "cosh": math.cosh,
+    "cot": lambda value: 1 / math.tan(value),
+    "csc": lambda value: 1 / math.sin(value),
+    "exp": math.exp,
+    "floor": math.floor,
+    "log": math.log,
+    "sec": lambda value: 1 / math.cos(value),
+    "sign": lambda value: (value > 0) - (value < 0),
+    "sin": math.sin,
+    "sinh": math.sinh,
+    "tan": math.tan,
+    "tanh": math.tanh,
+}
+
+
 def normalize_function_expression(raw: str) -> str:
+    return sstr(_parse_function_expression(raw)).replace("**", "^")
+
+
+def compile_function_expression(raw: str) -> Callable[[float], float | None]:
+    """Compile a validated expression; undefined or non-real samples return None."""
+
+    evaluate = _compile(_parse_function_expression(raw))
+
+    def sample(x: float) -> float | None:
+        try:
+            value = evaluate(x)
+            return float(value) if math.isfinite(value) else None
+        except (ArithmeticError, TypeError, ValueError):  # TypeError: complex power.
+            return None
+
+    return sample
+
+
+def _compile(node: Expr) -> Callable[[float], float]:
+    """Turn a parsed tree into closures over `math`, without generating code."""
+
+    if node == _X:
+        return lambda x: x
+    if not node.args:
+        try:
+            constant = float(node)
+        except (ArithmeticError, TypeError, ValueError):
+            constant = math.nan
+        return lambda x: constant
+    args = [_compile(arg) for arg in node.args]
+    if node.is_Add:
+        return lambda x: math.fsum(arg(x) for arg in args)
+    if node.is_Mul:
+        return lambda x: math.prod(arg(x) for arg in args)
+    if node.is_Pow:
+        base, exponent = args
+        return lambda x: base(x) ** exponent(x)
+    function = _REAL_FUNCTIONS.get(node.func.__name__)
+    if function is None or len(args) != 1:
+        raise FunctionExpressionError(f"Unsupported function '{node.func.__name__}'")
+    return lambda x: function(args[0](x))
+
+
+def _parse_function_expression(raw: str) -> Expr:
     trimmed = raw.strip()
     if not trimmed:
         raise FunctionExpressionError("The function expression cannot be empty")
@@ -111,4 +182,4 @@ def normalize_function_expression(raw: str) -> str:
     if free_symbols - {_X}:
         raise FunctionExpressionError("Only the real variable x is supported")
 
-    return sstr(parsed).replace("**", "^")
+    return parsed

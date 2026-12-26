@@ -70,3 +70,15 @@ no cambia. Casos TS/Python en shared/fixtures/solids/measurements.json.
 Prisma verificado en navegador, incluida la altura editada tras recargar.
 make verify: 360 pruebas backend y 565 frontend, lint, tipos y build correctos.
 Siguiente paso: concretar F07 (volumen mediante integración).
+
+## Revisión del MCP — completada
+
+Doce herramientas nuevas (cónicas y sus elementos, circunferencia con radio de
+slider, homotecia por punto); create_homothety admite cualquier objeto
+transformable. SVG, PNG y visor dibujan arcos, cónicas y funciones a partir de
+app/geometry/curves.py, y listan medidas y sliders. El visor completa la
+inicialización de MCP Apps. tools/list baja de 1,45 MB a 52 KB. Las herramientas
+rechazan rectas y sliders degenerados, y validate_construction informa de los
+objetos indefinidos. Verificado con un host simulado en Chrome, no en
+Claude ni ChatGPT. Backend: 415 pruebas y lint correctos.
+Pendiente: superficies, curvas de nivel, sólidos y edición de objetos por MCP.

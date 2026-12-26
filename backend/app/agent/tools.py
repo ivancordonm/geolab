@@ -5,15 +5,20 @@ from __future__ import annotations
 import base64
 from collections.abc import Callable
 from math import atan2
+from typing import Literal
 
 from pydantic import BaseModel
 
 from app.agent.models import (
     AngleConstructionInput,
     AreaConstructionInput,
+    CentralConicConstructionInput,
+    CircleByRadiusConstructionInput,
     CircleCircleIntersectionInput,
     CircleConstructionInput,
     CircleLineIntersectionInput,
+    ConicElementConstructionInput,
+    ConicLineIntersectionInput,
     CreatePointInput,
     CreatePointOnObjectInput,
     EmptyToolInput,
@@ -22,14 +27,18 @@ from app.agent.models import (
     ExportJsonOutput,
     ExportPngOutput,
     ExportSvgOutput,
+    FocalConicConstructionInput,
+    FocalParabolaConstructionInput,
     FunctionConstructionInput,
     GetGraphToolOutput,
     GraphObjectView,
     GraphView,
+    HomothetyByPointConstructionInput,
     HomothetyConstructionInput,
     InversionConstructionInput,
     LineLineIntersectionInput,
     MutationToolOutput,
+    ParabolaConstructionInput,
     PointLineConstructionInput,
     PolygonConstructionInput,
     PolygonVertexConstructionInput,
@@ -43,6 +52,7 @@ from app.agent.models import (
     ThreePointConstructionInput,
     TranslationConstructionInput,
     TwoPointConstructionInput,
+    UndefinedObjectView,
     ValidateConstructionInput,
     ValidationToolOutput,
     VectorPolygonConstructionInput,
@@ -52,28 +62,40 @@ from app.geometry.engine import GeometryGraph, infer_inversion_result_kind
 from app.geometry.function_expression import normalize_function_expression
 from app.geometry.rendering import render_graph_png, render_graph_svg
 from app.geometry.models import (
-    AngleMeasureDefinition,
-    AreaMeasureDefinition,
     AngleBisectorDefinition,
     AngleBisectorLine,
+    AngleMeasureDefinition,
     Arc,
     ArcThroughPointsDefinition,
     ArcValue,
+    AreaMeasureDefinition,
+    CentralConicDefinition,
     Circle,
     CircleByCenterPointDefinition,
+    CircleByCenterRadiusDefinition,
     CircleValue,
     CircumscribedCircle,
     CircumscribedDefinition,
-    Coordinate,
+    Conic,
+    ConicFocus,
+    ConicFocusDefinition,
+    ConicLine,
+    ConicLineDefinition,
     DistanceMeasureDefinition,
+    FocalConicDefinition,
+    FocalParabolaDefinition,
     FunctionExpressionDefinition,
     FunctionGraph,
     GeometryDocument,
     GeometryObject,
+    HomothetyPoint,
+    HomothetyPointDefinition,
     HomothetyScalar,
     HomothetyScalarDefinition,
     IntersectionCC,
     IntersectionCCDefinition,
+    IntersectionConic,
+    IntersectionConicDefinition,
     IntersectionLC,
     IntersectionLCDefinition,
     IntersectionLL,
@@ -85,6 +107,7 @@ from app.geometry.models import (
     Measure,
     Midpoint,
     MidpointDefinition,
+    ParabolaDefinition,
     ParallelLine,
     ParallelLineDefinition,
     PerpendicularBisectorDefinition,
@@ -147,10 +170,26 @@ def graph_view_from_access_map(access_map: GraphAccessMap) -> GraphView:
     )
 
 
+def undefined_objects_from_access_map(access_map: GraphAccessMap) -> tuple[UndefinedObjectView, ...]:
+    """List the objects whose construction currently has no geometric result."""
+
+    return tuple(
+        UndefinedObjectView(id=node.object.id, code=node.value.code, message=node.value.message)
+        for node in access_map.by_id.values()
+        if isinstance(node.value, UndefinedValue)
+    )
+
+
 def _create_slider(workspace: GeometryWorkspace, raw_input: BaseModel) -> MutationToolOutput:
     input_model = SliderConstructionInput.model_validate(raw_input)
     access = workspace.graph_access_map()
     _ensure_name_available(access, input_model.object_id, input_model.label)
+    if not input_model.min < input_model.max:
+        raise ToolExecutionError("Slider min must be less than max")
+    if not input_model.min <= input_model.value <= input_model.max:
+        raise ToolExecutionError("Slider value must lie between min and max")
+    if not input_model.step > 0:
+        raise ToolExecutionError("Slider step must be positive")
     obj = Slider(
         id=input_model.object_id,
         label=input_model.label or input_model.object_id,
@@ -161,7 +200,7 @@ def _create_slider(workspace: GeometryWorkspace, raw_input: BaseModel) -> Mutati
             step=input_model.step,
         ),
     )
-    return _commit(workspace, obj)
+    return _commit_defined(workspace, obj)
 
 
 def _create_distance(workspace: GeometryWorkspace, raw_input: BaseModel) -> MutationToolOutput:
@@ -546,7 +585,7 @@ def create_geometry_tool_registry(workspace: GeometryWorkspace) -> ToolRegistry:
     registry.register(
         _definition(
             "create_homothety",
-            "Scale an existing point from a center by a numeric ratio (homothety).",
+            "Scale an existing point/line/segment/circle/polygon from a center by a numeric ratio.",
             HomothetyConstructionInput,
             MutationToolOutput,
             True,
@@ -595,8 +634,129 @@ def create_geometry_tool_registry(workspace: GeometryWorkspace) -> ToolRegistry:
     )
     registry.register(
         _definition(
+            "create_circle_by_radius",
+            "Create a circle from an existing center point and a slider that drives its radius.",
+            CircleByRadiusConstructionInput,
+            MutationToolOutput,
+            True,
+            lambda model: _create_circle_by_radius(workspace, model),
+        )
+    )
+    registry.register(
+        _definition(
+            "create_homothety_by_point",
+            "Scale an existing object from a center; the ratio is the distance from the center to ratioPoint over the distance to the source.",
+            HomothetyByPointConstructionInput,
+            MutationToolOutput,
+            True,
+            lambda model: _create_homothety_by_point(workspace, model),
+        )
+    )
+    registry.register(
+        _definition(
+            "create_ellipse",
+            "Create an ellipse from its center, semi-axes a and b, and rotation in degrees.",
+            CentralConicConstructionInput,
+            MutationToolOutput,
+            True,
+            lambda model: _create_central_conic(workspace, model, "ellipse"),
+        )
+    )
+    registry.register(
+        _definition(
+            "create_hyperbola",
+            "Create a hyperbola from its center, semi-axes a and b, and rotation in degrees.",
+            CentralConicConstructionInput,
+            MutationToolOutput,
+            True,
+            lambda model: _create_central_conic(workspace, model, "hyperbola"),
+        )
+    )
+    registry.register(
+        _definition(
+            "create_parabola",
+            "Create a parabola from its vertex, focal distance p, and rotation in degrees.",
+            ParabolaConstructionInput,
+            MutationToolOutput,
+            True,
+            lambda model: _create_parabola(workspace, model),
+        )
+    )
+    registry.register(
+        _definition(
+            "create_ellipse_by_foci",
+            "Create the ellipse with two existing foci that passes through an existing point.",
+            FocalConicConstructionInput,
+            MutationToolOutput,
+            True,
+            lambda model: _create_focal_conic(workspace, model, "ellipse_foci"),
+        )
+    )
+    registry.register(
+        _definition(
+            "create_hyperbola_by_foci",
+            "Create the hyperbola with two existing foci that passes through an existing point.",
+            FocalConicConstructionInput,
+            MutationToolOutput,
+            True,
+            lambda model: _create_focal_conic(workspace, model, "hyperbola_foci"),
+        )
+    )
+    registry.register(
+        _definition(
+            "create_parabola_by_focus",
+            "Create the parabola with an existing focus point and directrix line.",
+            FocalParabolaConstructionInput,
+            MutationToolOutput,
+            True,
+            lambda model: _create_focal_parabola(workspace, model),
+        )
+    )
+    registry.register(
+        _definition(
+            "create_conic_focus",
+            "Create focus 1 or 2 of an existing conic (a parabola only has 1).",
+            ConicElementConstructionInput,
+            MutationToolOutput,
+            True,
+            lambda model: _create_conic_element(workspace, model, "conic_focus"),
+        )
+    )
+    registry.register(
+        _definition(
+            "create_conic_axis",
+            "Create axis 1 or 2 of an existing conic (a parabola only has 1).",
+            ConicElementConstructionInput,
+            MutationToolOutput,
+            True,
+            lambda model: _create_conic_element(workspace, model, "conic_axis"),
+        )
+    )
+    registry.register(
+        _definition(
+            "create_conic_directrix",
+            "Create directrix 1 or 2 of an existing conic (a parabola only has 1).",
+            ConicElementConstructionInput,
+            MutationToolOutput,
+            True,
+            lambda model: _create_conic_element(workspace, model, "conic_directrix"),
+        )
+    )
+    registry.register(
+        _definition(
+            "create_conic_line_intersection",
+            "Create intersection 1 or 2 of an existing conic and line.",
+            ConicLineIntersectionInput,
+            MutationToolOutput,
+            True,
+            lambda model: _create_conic_line_intersection(workspace, model),
+        )
+    )
+    registry.register(
+        _definition(
             "validate_construction",
-            "Validate a supplied document, or the current graph when omitted, without mutation.",
+            "Validate a supplied document, or the current graph when omitted, without mutation. "
+            "Not valid when any object is undefined.",
             ValidateConstructionInput,
             ValidationToolOutput,
             False,
@@ -682,7 +842,7 @@ def _create_point(workspace: GeometryWorkspace, raw_input: BaseModel) -> Mutatio
         label=input_model.label or input_model.object_id,
         definition={"type": "free", "x": input_model.x, "y": input_model.y},
     )
-    return _commit(workspace, obj)
+    return _commit_defined(workspace, obj)
 
 
 def _create_two_point(
@@ -714,7 +874,7 @@ def _create_two_point(
             **common,
             definition=MidpointDefinition(point_a=first.object.id, point_b=second.object.id),
         )
-    return _commit(workspace, obj)
+    return _commit_defined(workspace, obj)
 
 
 def _create_circle(workspace: GeometryWorkspace, raw_input: BaseModel) -> MutationToolOutput:
@@ -731,7 +891,7 @@ def _create_circle(workspace: GeometryWorkspace, raw_input: BaseModel) -> Mutati
             point=point.object.id,
         ),
     )
-    return _commit(workspace, obj)
+    return _commit_defined(workspace, obj)
 
 
 def _create_point_line(
@@ -755,7 +915,7 @@ def _create_point_line(
             **common,
             definition=PerpendicularLineDefinition(point=point.object.id, line=line.object.id),
         )
-    return _commit(workspace, obj)
+    return _commit_defined(workspace, obj)
 
 
 def _create_line_line_intersection(
@@ -910,9 +1070,11 @@ def _validate_construction(
     document = input_model.document or workspace.document_snapshot()
     GeometryGraph(document)
     access = build_graph_access_map(document, revision=workspace.revision)
+    undefined_objects = undefined_objects_from_access_map(access)
     return ValidationToolOutput(
-        valid=True,
+        valid=not undefined_objects,
         revision=workspace.revision,
+        undefined_objects=undefined_objects,
         graph=graph_view_from_access_map(access),
     )
 
@@ -992,11 +1154,10 @@ def _create_vector_polygon(
     anchor = _resolve_kind(access, input_model.anchor, "point")
     if len(input_model.offsets) < 2:
         raise ToolExecutionError("A vector polygon requires at least 2 offset vectors")
-    offsets = [Coordinate(x=o["x"], y=o["y"]) for o in input_model.offsets]
     obj = Polygon(
         id=input_model.object_id,
         label=input_model.label or input_model.object_id,
-        definition=VectorPolygonDefinition(anchor=anchor.object.id, offsets=offsets),
+        definition=VectorPolygonDefinition(anchor=anchor.object.id, offsets=input_model.offsets),
     )
     return _commit_defined(workspace, obj)
 
@@ -1075,15 +1236,171 @@ def _create_homothety(workspace: GeometryWorkspace, raw_input: BaseModel) -> Mut
     access = workspace.graph_access_map()
     _ensure_name_available(access, input_model.object_id, input_model.label)
     center = _resolve_kind(access, input_model.center, "point")
-    point = _resolve_kind(access, input_model.point, "point")
+    source = _resolve_transformable(access, input_model.source)
+    if input_model.ratio == 0 and source.object.kind != "point":
+        raise ToolExecutionError("A zero homothety ratio is only supported for points")
     obj = HomothetyScalar(
         id=input_model.object_id,
         label=input_model.label or input_model.object_id,
-        kind=point.object.kind,
+        kind=source.object.kind,
         definition=HomothetyScalarDefinition(
             center=center.object.id,
-            point=point.object.id,
+            object_id=source.object.id,
             ratio=input_model.ratio,
+        ),
+    )
+    return _commit_defined(workspace, obj)
+
+
+def _create_homothety_by_point(workspace: GeometryWorkspace, raw_input: BaseModel) -> MutationToolOutput:
+    input_model = HomothetyByPointConstructionInput.model_validate(raw_input)
+    access = workspace.graph_access_map()
+    _ensure_name_available(access, input_model.object_id, input_model.label)
+    center = _resolve_kind(access, input_model.center, "point")
+    source = _resolve_transformable(access, input_model.source)
+    ratio_point = _resolve_kind(access, input_model.ratio_point, "point")
+    obj = HomothetyPoint(
+        id=input_model.object_id,
+        label=input_model.label or input_model.object_id,
+        kind=source.object.kind,
+        definition=HomothetyPointDefinition(
+            center=center.object.id,
+            object_id=source.object.id,
+            ratio_point=ratio_point.object.id,
+        ),
+    )
+    return _commit_defined(workspace, obj)
+
+
+def _create_circle_by_radius(workspace: GeometryWorkspace, raw_input: BaseModel) -> MutationToolOutput:
+    input_model = CircleByRadiusConstructionInput.model_validate(raw_input)
+    access = workspace.graph_access_map()
+    _ensure_name_available(access, input_model.object_id, input_model.label)
+    center = _resolve_kind(access, input_model.center, "point")
+    radius = _resolve_kind(access, input_model.radius, "slider")
+    obj = Circle(
+        id=input_model.object_id,
+        label=input_model.label or input_model.object_id,
+        definition=CircleByCenterRadiusDefinition(center=center.object.id, radius=radius.object.id),
+    )
+    return _commit_defined(workspace, obj)
+
+
+def _create_central_conic(
+    workspace: GeometryWorkspace,
+    raw_input: BaseModel,
+    family: Literal["ellipse", "hyperbola"],
+) -> MutationToolOutput:
+    input_model = CentralConicConstructionInput.model_validate(raw_input)
+    _ensure_name_available(workspace.graph_access_map(), input_model.object_id, input_model.label)
+    obj = Conic(
+        id=input_model.object_id,
+        label=input_model.label or input_model.object_id,
+        definition=CentralConicDefinition(
+            type=family,
+            x=input_model.x,
+            y=input_model.y,
+            a=input_model.a,
+            b=input_model.b,
+            degrees=input_model.degrees,
+        ),
+    )
+    return _commit_defined(workspace, obj)
+
+
+def _create_parabola(workspace: GeometryWorkspace, raw_input: BaseModel) -> MutationToolOutput:
+    input_model = ParabolaConstructionInput.model_validate(raw_input)
+    _ensure_name_available(workspace.graph_access_map(), input_model.object_id, input_model.label)
+    obj = Conic(
+        id=input_model.object_id,
+        label=input_model.label or input_model.object_id,
+        definition=ParabolaDefinition(
+            type="parabola",
+            x=input_model.x,
+            y=input_model.y,
+            p=input_model.p,
+            degrees=input_model.degrees,
+        ),
+    )
+    return _commit_defined(workspace, obj)
+
+
+def _create_focal_conic(
+    workspace: GeometryWorkspace,
+    raw_input: BaseModel,
+    definition_type: Literal["ellipse_foci", "hyperbola_foci"],
+) -> MutationToolOutput:
+    input_model = FocalConicConstructionInput.model_validate(raw_input)
+    access = workspace.graph_access_map()
+    _ensure_name_available(access, input_model.object_id, input_model.label)
+    focus_a = _resolve_kind(access, input_model.focus_a, "point")
+    focus_b = _resolve_kind(access, input_model.focus_b, "point")
+    point = _resolve_kind(access, input_model.point, "point")
+    obj = Conic(
+        id=input_model.object_id,
+        label=input_model.label or input_model.object_id,
+        definition=FocalConicDefinition(
+            type=definition_type,
+            focus_a=focus_a.object.id,
+            focus_b=focus_b.object.id,
+            point=point.object.id,
+        ),
+    )
+    return _commit_defined(workspace, obj)
+
+
+def _create_focal_parabola(workspace: GeometryWorkspace, raw_input: BaseModel) -> MutationToolOutput:
+    input_model = FocalParabolaConstructionInput.model_validate(raw_input)
+    access = workspace.graph_access_map()
+    _ensure_name_available(access, input_model.object_id, input_model.label)
+    focus = _resolve_kind(access, input_model.focus, "point")
+    line = _resolve_kind(access, input_model.line, "line")
+    obj = Conic(
+        id=input_model.object_id,
+        label=input_model.label or input_model.object_id,
+        definition=FocalParabolaDefinition(focus=focus.object.id, line=line.object.id),
+    )
+    return _commit_defined(workspace, obj)
+
+
+def _create_conic_element(
+    workspace: GeometryWorkspace,
+    raw_input: BaseModel,
+    element: Literal["conic_focus", "conic_axis", "conic_directrix"],
+) -> MutationToolOutput:
+    input_model = ConicElementConstructionInput.model_validate(raw_input)
+    access = workspace.graph_access_map()
+    _ensure_name_available(access, input_model.object_id, input_model.label)
+    conic = _resolve_kind(access, input_model.conic, "conic")
+    common = {"id": input_model.object_id, "label": input_model.label or input_model.object_id}
+    if element == "conic_focus":
+        obj: GeometryObject = ConicFocus(
+            **common,
+            definition=ConicFocusDefinition(conic=conic.object.id, index=input_model.index),
+        )
+    else:
+        obj = ConicLine(
+            **common,
+            definition=ConicLineDefinition(
+                type=element, conic=conic.object.id, index=input_model.index
+            ),
+        )
+    return _commit_defined(workspace, obj)
+
+
+def _create_conic_line_intersection(
+    workspace: GeometryWorkspace, raw_input: BaseModel
+) -> MutationToolOutput:
+    input_model = ConicLineIntersectionInput.model_validate(raw_input)
+    access = workspace.graph_access_map()
+    _ensure_name_available(access, input_model.object_id, input_model.label)
+    conic = _resolve_kind(access, input_model.conic, "conic")
+    line = _resolve_kind(access, input_model.line, "line")
+    obj = IntersectionConic(
+        id=input_model.object_id,
+        label=input_model.label or input_model.object_id,
+        definition=IntersectionConicDefinition(
+            line=line.object.id, conic=conic.object.id, index=input_model.index
         ),
     )
     return _commit_defined(workspace, obj)
@@ -1244,16 +1561,6 @@ def _create_polygon_vertex(workspace: GeometryWorkspace, raw_input: BaseModel) -
         definition=PolygonVertexDefinition(polygon=polygon.object.id, index=input_model.index),
     )
     return _commit_defined(workspace, obj)
-
-
-def _commit(workspace: GeometryWorkspace, obj: GeometryObject) -> MutationToolOutput:
-    access = workspace.add_object(obj)
-    return MutationToolOutput(
-        revision=access.revision,
-        created_object=obj,
-        created_objects=(obj,),
-        graph=graph_view_from_access_map(access),
-    )
 
 
 def _commit_many(workspace: GeometryWorkspace, objects: list[GeometryObject]) -> MutationToolOutput:

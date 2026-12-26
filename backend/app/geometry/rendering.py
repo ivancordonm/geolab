@@ -2,26 +2,25 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from io import BytesIO
 from math import ceil, floor, log10
 from xml.sax.saxutils import escape
 
 from PIL import Image, ImageDraw, ImageFont
 
-from app.agent.models import GraphView
+from app.agent.models import GraphObjectView, GraphView
+from app.geometry.curves import RenderBounds, curve_extent, curve_polylines
+from app.geometry.function_expression import compile_function_expression
+from app.geometry.models import AngleMeasureDefinition, FunctionValue
 
 WIDTH = 720
 HEIGHT = 440
 MARGIN = 34
-
-
-@dataclass(frozen=True, slots=True)
-class RenderBounds:
-    min_x: float
-    max_x: float
-    min_y: float
-    max_y: float
+LEGEND_X = 12
+LEGEND_Y = 20
+LEGEND_STEP = 16
+_CURVE_TYPES = ("arc", "conic", "function")
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +82,15 @@ def render_graph_svg(graph: GraphView) -> str:
         elif value.type == "point":
             x, y = transform.point(value.x, value.y)
             labels.append((x, y, item.object.label, color))
+        elif value.type in _CURVE_TYPES:
+            for path in curve_polylines(value, transform.bounds):
+                points_str = " ".join(
+                    f"{x:.3f},{y:.3f}" for x, y in (transform.point(*point) for point in path)
+                )
+                elements.append(
+                    f'<polyline points="{points_str}" fill="none" stroke="{escape(color)}" '
+                    'stroke-width="2.25" stroke-linejoin="round"/>'
+                )
     for x, y, label, color in labels:
         elements.append(
             f'<circle cx="{x:.3f}" cy="{y:.3f}" r="5" fill="{escape(color)}" '
@@ -91,6 +99,11 @@ def render_graph_svg(graph: GraphView) -> str:
         elements.append(
             f'<text x="{x + 8:.3f}" y="{y - 8:.3f}" fill="#172033" font-size="12" '
             f'font-family="system-ui,sans-serif" font-weight="650">{escape(label)}</text>'
+        )
+    for index, text in enumerate(_scalar_texts(graph)):
+        elements.append(
+            f'<text x="{LEGEND_X}" y="{LEGEND_Y + index * LEGEND_STEP}" fill="#172033" '
+            f'font-size="12" font-family="system-ui,sans-serif">{escape(text)}</text>'
         )
     elements.append("</svg>")
     return "".join(elements)
@@ -131,13 +144,48 @@ def render_graph_png(graph: GraphView) -> bytes:
         elif value.type == "point":
             x, y = transform.point(value.x, value.y)
             points.append((x, y, item.object.label, color))
+        elif value.type in _CURVE_TYPES:
+            for path in curve_polylines(value, transform.bounds):
+                draw.line([transform.point(*point) for point in path], fill=color, width=2)
     font = ImageFont.load_default()
     for x, y, label, color in points:
         draw.ellipse((x - 5, y - 5, x + 5, y + 5), fill=color, outline="white", width=1)
         draw.text((x + 8, y - 14), label, fill="#172033", font=font)
+    for index, text in enumerate(_scalar_texts(graph)):
+        draw.text((LEGEND_X, LEGEND_Y - 10 + index * LEGEND_STEP), text, fill="#172033", font=font)
     buffer = BytesIO()
     image.save(buffer, format="PNG")
     return buffer.getvalue()
+
+
+def render_scene(graph: GraphView) -> dict[str, object]:
+    """Return the framing and sampled curves a viewer needs to draw *graph* itself."""
+
+    bounds = _bounds(graph)
+    return {
+        "bounds": {
+            "minX": bounds.min_x,
+            "maxX": bounds.max_x,
+            "minY": bounds.min_y,
+            "maxY": bounds.max_y,
+        },
+        "curves": {
+            item.object.id: curve_polylines(item.value, bounds)
+            for item in graph.objects
+            if item.object.visible and item.value.type in _CURVE_TYPES
+        },
+    }
+
+
+def _scalar_texts(graph: GraphView) -> list[str]:
+    """Measures and sliders have no position of their own, so they form a legend."""
+
+    return [_scalar_text(item) for item in graph.objects if item.object.visible and item.value.type == "scalar"]
+
+
+def _scalar_text(item: GraphObjectView) -> str:
+    unit = "°" if isinstance(item.object.definition, AngleMeasureDefinition) else ""
+    return f"{item.object.label} = {item.value.value:.6g}{unit}"
 
 
 def _transform(graph: GraphView) -> RenderTransform:
@@ -174,8 +222,16 @@ def _bounds(graph: GraphView) -> RenderBounds:
             for v in value.vertices:
                 xs.append(v.x)
                 ys.append(v.y)
+        for x, y in curve_extent(value):
+            xs.append(x)
+            ys.append(y)
+    functions = [
+        item.value
+        for item in graph.objects
+        if item.object.visible and isinstance(item.value, FunctionValue)
+    ]
     if not xs:
-        return RenderBounds(-5, 5, -4, 4)
+        return _show_functions(RenderBounds(-5, 5, -4, 4), functions, recenter=True)
     min_x, max_x, min_y, max_y = min(xs), max(xs), min(ys), max(ys)
     if max_x - min_x < 2:
         min_x -= 1
@@ -184,7 +240,36 @@ def _bounds(graph: GraphView) -> RenderBounds:
         min_y -= 1
         max_y += 1
     padding = max(max_x - min_x, max_y - min_y) * 0.16
-    return RenderBounds(min_x - padding, max_x + padding, min_y - padding, max_y + padding)
+    return _show_functions(
+        RenderBounds(min_x - padding, max_x + padding, min_y - padding, max_y + padding),
+        functions,
+        recenter=False,
+    )
+
+
+def _show_functions(
+    bounds: RenderBounds, functions: list[FunctionValue], *, recenter: bool
+) -> RenderBounds:
+    """Move or grow the vertical range when a graph would be entirely out of view."""
+
+    for index, value in enumerate(functions):
+        if curve_polylines(value, bounds):
+            continue
+        evaluate = compile_function_expression(value.expression)
+        step = (bounds.max_x - bounds.min_x) / 64
+        samples = sorted(
+            y for i in range(65) if (y := evaluate(bounds.min_x + i * step)) is not None
+        )
+        if not samples:
+            continue
+        middle = samples[len(samples) // 2]
+        if recenter and index == 0:
+            bounds = replace(bounds, min_y=middle - 4, max_y=middle + 4)
+        else:
+            bounds = replace(
+                bounds, min_y=min(bounds.min_y, middle - 1), max_y=max(bounds.max_y, middle + 1)
+            )
+    return bounds
 
 
 def _line_endpoints(

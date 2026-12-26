@@ -21,6 +21,8 @@ from app.agent.models import (
     ConicLineIntersectionInput,
     CreatePointInput,
     CreatePointOnObjectInput,
+    DeleteObjectInput,
+    DeleteToolOutput,
     EmptyToolInput,
     EvaluateScriptToolInput,
     EvaluateScriptToolOutput,
@@ -37,6 +39,7 @@ from app.agent.models import (
     HomothetyConstructionInput,
     InversionConstructionInput,
     LineLineIntersectionInput,
+    MovePointInput,
     MutationToolOutput,
     ParabolaConstructionInput,
     PointLineConstructionInput,
@@ -53,11 +56,17 @@ from app.agent.models import (
     TranslationConstructionInput,
     TwoPointConstructionInput,
     UndefinedObjectView,
+    UpdateFunctionInput,
+    UpdateHomothetyRatioInput,
+    UpdateObjectInput,
+    UpdateSliderInput,
+    UpdateToolOutput,
     ValidateConstructionInput,
     ValidationToolOutput,
     VectorPolygonConstructionInput,
 )
 from app.agent.registry import ToolDefinition, ToolExecutionError, ToolRegistry
+from app.geometry.editing import delete_object, replace_object
 from app.geometry.engine import GeometryGraph, infer_inversion_result_kind
 from app.geometry.function_expression import normalize_function_expression
 from app.geometry.rendering import render_graph_png, render_graph_svg
@@ -88,6 +97,7 @@ from app.geometry.models import (
     FunctionGraph,
     GeometryDocument,
     GeometryObject,
+    GeometryStyle,
     HomothetyPoint,
     HomothetyPointDefinition,
     HomothetyScalar,
@@ -180,24 +190,30 @@ def undefined_objects_from_access_map(access_map: GraphAccessMap) -> tuple[Undef
     )
 
 
+def _checked_slider(definition: SliderDefinition) -> SliderDefinition:
+    if not definition.min < definition.max:
+        raise ToolExecutionError("Slider min must be less than max")
+    if not definition.min <= definition.value <= definition.max:
+        raise ToolExecutionError("Slider value must lie between min and max")
+    if not definition.step > 0:
+        raise ToolExecutionError("Slider step must be positive")
+    return definition
+
+
 def _create_slider(workspace: GeometryWorkspace, raw_input: BaseModel) -> MutationToolOutput:
     input_model = SliderConstructionInput.model_validate(raw_input)
     access = workspace.graph_access_map()
     _ensure_name_available(access, input_model.object_id, input_model.label)
-    if not input_model.min < input_model.max:
-        raise ToolExecutionError("Slider min must be less than max")
-    if not input_model.min <= input_model.value <= input_model.max:
-        raise ToolExecutionError("Slider value must lie between min and max")
-    if not input_model.step > 0:
-        raise ToolExecutionError("Slider step must be positive")
     obj = Slider(
         id=input_model.object_id,
         label=input_model.label or input_model.object_id,
-        definition=SliderDefinition(
-            min=input_model.min,
-            max=input_model.max,
-            value=input_model.value,
-            step=input_model.step,
+        definition=_checked_slider(
+            SliderDefinition(
+                min=input_model.min,
+                max=input_model.max,
+                value=input_model.value,
+                step=input_model.step,
+            )
         ),
     )
     return _commit_defined(workspace, obj)
@@ -750,6 +766,66 @@ def create_geometry_tool_registry(workspace: GeometryWorkspace) -> ToolRegistry:
             MutationToolOutput,
             True,
             lambda model: _create_conic_line_intersection(workspace, model),
+        )
+    )
+    registry.register(
+        _definition(
+            "move_point",
+            "Move a free point to (x, y), or slide a constrained point to the nearest position on its parent.",
+            MovePointInput,
+            UpdateToolOutput,
+            True,
+            lambda model: _move_point(workspace, model),
+        )
+    )
+    registry.register(
+        _definition(
+            "update_object",
+            "Change the label, visibility, color (#rrggbb), stroke width, or stroke dash of an object.",
+            UpdateObjectInput,
+            UpdateToolOutput,
+            True,
+            lambda model: _update_object(workspace, model),
+        )
+    )
+    registry.register(
+        _definition(
+            "update_slider",
+            "Change the value, bounds, or step of a slider and recompute everything it drives.",
+            UpdateSliderInput,
+            UpdateToolOutput,
+            True,
+            lambda model: _update_slider(workspace, model),
+        )
+    )
+    registry.register(
+        _definition(
+            "update_function",
+            "Replace the expression of an existing function graph.",
+            UpdateFunctionInput,
+            UpdateToolOutput,
+            True,
+            lambda model: _update_function(workspace, model),
+        )
+    )
+    registry.register(
+        _definition(
+            "update_homothety_ratio",
+            "Set the numeric ratio of an existing homothety.",
+            UpdateHomothetyRatioInput,
+            UpdateToolOutput,
+            True,
+            lambda model: _update_homothety_ratio(workspace, model),
+        )
+    )
+    registry.register(
+        _definition(
+            "delete_object",
+            "Delete an object together with every object that depends on it.",
+            DeleteObjectInput,
+            DeleteToolOutput,
+            True,
+            lambda model: _delete_object(workspace, model),
         )
     )
     registry.register(
@@ -1589,6 +1665,114 @@ def _commit_many(workspace: GeometryWorkspace, objects: list[GeometryObject]) ->
 
 def _commit_defined(workspace: GeometryWorkspace, obj: GeometryObject) -> MutationToolOutput:
     return _commit_many(workspace, [obj])
+
+
+def _resolve(access: GraphAccessMap, identifier: str) -> GraphObjectAccess:
+    try:
+        return access.resolve(identifier)
+    except ValueError as error:
+        raise ToolExecutionError(str(error)) from error
+
+
+def _commit_update(
+    workspace: GeometryWorkspace, document: GeometryDocument, object_id: str
+) -> UpdateToolOutput:
+    """Commit an edit. Dependants may become undefined, as when dragging in the UI."""
+
+    access = workspace.replace_document(document)
+    return UpdateToolOutput(
+        revision=access.revision,
+        updated_object=access.by_id[object_id].object,
+        undefined_objects=undefined_objects_from_access_map(access),
+        graph=graph_view_from_access_map(access),
+    )
+
+
+def _update_definition(
+    workspace: GeometryWorkspace, obj: GeometryObject, definition: BaseModel
+) -> UpdateToolOutput:
+    updated = obj.model_copy(update={"definition": definition})
+    return _commit_update(workspace, replace_object(workspace.document_snapshot(), updated), obj.id)
+
+
+def _move_point(workspace: GeometryWorkspace, raw_input: BaseModel) -> UpdateToolOutput:
+    input_model = MovePointInput.model_validate(raw_input)
+    obj = _resolve_kind(workspace.graph_access_map(), input_model.object_id, "point").object
+    graph = GeometryGraph(workspace.document_snapshot())
+    if obj.definition.type == "free":
+        result = graph.move_free_point(obj.id, input_model.x, input_model.y)
+    elif obj.definition.type in ("on_line", "on_segment", "on_circle", "on_arc"):
+        result = graph.move_constrained_point(obj.id, input_model.x, input_model.y)
+    else:
+        raise ToolExecutionError(
+            f"Point '{input_model.object_id}' is derived from other objects; move those instead"
+        )
+    return _commit_update(workspace, result.document, obj.id)
+
+
+def _update_object(workspace: GeometryWorkspace, raw_input: BaseModel) -> UpdateToolOutput:
+    input_model = UpdateObjectInput.model_validate(raw_input)
+    obj = _resolve(workspace.graph_access_map(), input_model.object_id).object
+    changes = input_model.model_dump(by_alias=False, exclude={"object_id"}, exclude_none=True)
+    if not changes:
+        raise ToolExecutionError("Provide at least one property to update")
+    style = {key: changes.pop(key) for key in ("color", "stroke_width", "stroke_dash") if key in changes}
+    if style:
+        changes["style"] = (obj.style or GeometryStyle()).model_copy(update=style)
+    updated = obj.model_copy(update=changes)
+    return _commit_update(workspace, replace_object(workspace.document_snapshot(), updated), obj.id)
+
+
+def _update_slider(workspace: GeometryWorkspace, raw_input: BaseModel) -> UpdateToolOutput:
+    input_model = UpdateSliderInput.model_validate(raw_input)
+    obj = _resolve_kind(workspace.graph_access_map(), input_model.object_id, "slider").object
+    changes = input_model.model_dump(by_alias=False, exclude={"object_id"}, exclude_none=True)
+    if not changes:
+        raise ToolExecutionError("Provide at least one property to update")
+    return _update_definition(
+        workspace, obj, _checked_slider(obj.definition.model_copy(update=changes))
+    )
+
+
+def _update_function(workspace: GeometryWorkspace, raw_input: BaseModel) -> UpdateToolOutput:
+    input_model = UpdateFunctionInput.model_validate(raw_input)
+    obj = _resolve_kind(workspace.graph_access_map(), input_model.object_id, "function").object
+    expression = normalize_function_expression(input_model.expression)
+    return _update_definition(workspace, obj, FunctionExpressionDefinition(expression=expression))
+
+
+def _update_homothety_ratio(workspace: GeometryWorkspace, raw_input: BaseModel) -> UpdateToolOutput:
+    input_model = UpdateHomothetyRatioInput.model_validate(raw_input)
+    obj = _resolve(workspace.graph_access_map(), input_model.object_id).object
+    definition = obj.definition
+    if not isinstance(definition, (HomothetyScalarDefinition, HomothetyPointDefinition)):
+        raise ToolExecutionError(f"Geometry object '{input_model.object_id}' is not a homothety")
+    if input_model.ratio == 0 and obj.kind != "point":
+        raise ToolExecutionError("A zero homothety ratio is only supported for points")
+    # A ratio point is replaced by the number, so the object changes class as well.
+    updated = HomothetyScalar(
+        id=obj.id,
+        label=obj.label,
+        visible=obj.visible,
+        style=obj.style,
+        kind=obj.kind,
+        definition=HomothetyScalarDefinition(
+            center=definition.center, object_id=definition.object_id, ratio=input_model.ratio
+        ),
+    )
+    return _commit_update(workspace, replace_object(workspace.document_snapshot(), updated), obj.id)
+
+
+def _delete_object(workspace: GeometryWorkspace, raw_input: BaseModel) -> DeleteToolOutput:
+    input_model = DeleteObjectInput.model_validate(raw_input)
+    target = _resolve(workspace.graph_access_map(), input_model.object_id).object
+    document, deleted_ids = delete_object(workspace.document_snapshot(), target.id)
+    access = workspace.replace_document(document)
+    return DeleteToolOutput(
+        revision=access.revision,
+        deleted_ids=deleted_ids,
+        graph=graph_view_from_access_map(access),
+    )
 
 
 def _ensure_name_available(access: GraphAccessMap, object_id: str, label: str | None) -> None:

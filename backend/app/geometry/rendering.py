@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from io import BytesIO
-from math import ceil, floor, log10
+from math import ceil, cos, floor, hypot, log10, pi, sin
 from xml.sax.saxutils import escape
 
 from PIL import Image, ImageDraw, ImageFont
@@ -37,6 +37,71 @@ class RenderTransform:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class _Stroke:
+    color: str
+    width: float
+    dash: tuple[float, float] | None  # Drawn and skipped lengths, in pixels.
+
+    @property
+    def svg(self) -> str:
+        attributes = f'stroke="{_attribute(self.color)}" stroke-width="{self.width:g}"'
+        if self.dash is not None:
+            attributes += f' stroke-dasharray="{self.dash[0]:g} {self.dash[1]:g}"'
+        if self.dash == _DASHES["dotted"]:
+            attributes += ' stroke-linecap="round"'
+        return attributes
+
+    @property
+    def pixels(self) -> int:
+        return max(1, int(self.width))
+
+    def draw(self, draw: ImageDraw.ImageDraw, path: list[tuple[float, float]]) -> None:
+        """Draw a polyline; Pillow has no dash support, so walk it by arc length."""
+
+        if self.dash is None:
+            draw.line(path, fill=self.color, width=self.pixels, joint="curve")
+            return
+        on, off = self.dash
+        travelled = 0.0
+        for (x0, y0), (x1, y1) in zip(path, path[1:]):
+            length = hypot(x1 - x0, y1 - y0)
+            position = 0.0
+            while position < length:
+                phase = (travelled + position) % (on + off)
+                drawing = phase < on
+                # The minimum step guarantees progress despite rounding at phase changes.
+                end = min(length, position + max((on if drawing else on + off) - phase, 1e-3))
+                if drawing:
+                    a, b = position / length, end / length
+                    start = (x0 + a * (x1 - x0), y0 + a * (y1 - y0))
+                    stop = (x0 + b * (x1 - x0), y0 + b * (y1 - y0))
+                    if on < 1:
+                        r = max(1.0, self.width / 2)
+                        draw.ellipse((start[0] - r, start[1] - r, start[0] + r, start[1] + r), fill=self.color)
+                    else:
+                        draw.line([start, stop], fill=self.color, width=self.pixels)
+                position = end
+            travelled += length
+
+
+# Same patterns as frontend/src/components/geometry/dashAttrs.ts.
+_DASHES = {"dashed": (10.0, 6.0), "dotted": (0.5, 7.0)}
+
+
+def _stroke(item: GraphObjectView) -> _Stroke:
+    style = item.object.style
+    return _Stroke(
+        color=(style and style.color) or "#2563eb",
+        width=(style and style.stroke_width) or 2.25,
+        dash=_DASHES.get((style and style.stroke_dash) or "solid"),
+    )
+
+
+def _attribute(value: str) -> str:
+    return escape(value, {'"': "&quot;"})
+
+
 def render_graph_svg(graph: GraphView) -> str:
     """Render a validated graph as a self-contained SVG document."""
 
@@ -51,7 +116,8 @@ def render_graph_svg(graph: GraphView) -> str:
     for item in graph.objects:
         if not item.object.visible or item.value.type == "undefined":
             continue
-        color = item.object.style.color if item.object.style and item.object.style.color else "#2563eb"
+        stroke = _stroke(item)
+        color = stroke.color
         value = item.value
         if value.type == "line":
             endpoints = _line_endpoints(value.a, value.b, value.c, transform.bounds)
@@ -59,25 +125,28 @@ def render_graph_svg(graph: GraphView) -> str:
                 (x1, y1), (x2, y2) = endpoints
                 sx1, sy1 = transform.point(x1, y1)
                 sx2, sy2 = transform.point(x2, y2)
-                elements.append(_svg_line(sx1, sy1, sx2, sy2, color))
+                elements.append(
+                    f'<line x1="{sx1:.3f}" y1="{sy1:.3f}" x2="{sx2:.3f}" y2="{sy2:.3f}" {stroke.svg}/>'
+                )
         elif value.type == "segment":
             x1, y1 = transform.point(value.start.x, value.start.y)
             x2, y2 = transform.point(value.end.x, value.end.y)
-            elements.append(_svg_line(x1, y1, x2, y2, color))
+            elements.append(
+                f'<line x1="{x1:.3f}" y1="{y1:.3f}" x2="{x2:.3f}" y2="{y2:.3f}" {stroke.svg}/>'
+            )
         elif value.type == "circle":
             cx, cy = transform.point(value.center.x, value.center.y)
             elements.append(
                 f'<circle cx="{cx:.3f}" cy="{cy:.3f}" r="{value.radius * transform.scale:.3f}" '
-                f'fill="none" stroke="{escape(color)}" stroke-width="2.25"/>'
+                f'fill="none" {stroke.svg}/>'
             )
         elif value.type == "polygon":
             screen_pts = [transform.point(v.x, v.y) for v in value.vertices]
             points_str = " ".join(f"{x:.3f},{y:.3f}" for x, y in screen_pts)
-            fill_color = _lighten_for_fill(color)
             elements.append(
                 f'<polygon points="{points_str}" '
-                f'fill="{escape(fill_color)}" fill-opacity="0.15" '
-                f'stroke="{escape(color)}" stroke-width="2.25" stroke-linejoin="round"/>'
+                f'fill="{_attribute(color)}" fill-opacity="0.15" '
+                f'{stroke.svg} stroke-linejoin="round"/>'
             )
         elif value.type == "point":
             x, y = transform.point(value.x, value.y)
@@ -88,12 +157,12 @@ def render_graph_svg(graph: GraphView) -> str:
                     f"{x:.3f},{y:.3f}" for x, y in (transform.point(*point) for point in path)
                 )
                 elements.append(
-                    f'<polyline points="{points_str}" fill="none" stroke="{escape(color)}" '
-                    'stroke-width="2.25" stroke-linejoin="round"/>'
+                    f'<polyline points="{points_str}" fill="none" {stroke.svg} '
+                    'stroke-linejoin="round"/>'
                 )
     for x, y, label, color in labels:
         elements.append(
-            f'<circle cx="{x:.3f}" cy="{y:.3f}" r="5" fill="{escape(color)}" '
+            f'<circle cx="{x:.3f}" cy="{y:.3f}" r="5" fill="{_attribute(color)}" '
             'stroke="#fff" stroke-width="1.5"/>'
         )
         elements.append(
@@ -120,33 +189,37 @@ def render_graph_png(graph: GraphView) -> bytes:
     for item in graph.objects:
         if not item.object.visible or item.value.type == "undefined":
             continue
-        color = item.object.style.color if item.object.style and item.object.style.color else "#2563eb"
+        stroke = _stroke(item)
+        color = stroke.color
         value = item.value
         if value.type == "line":
             endpoints = _line_endpoints(value.a, value.b, value.c, transform.bounds)
             if endpoints is not None:
-                draw.line([transform.point(*endpoints[0]), transform.point(*endpoints[1])], fill=color, width=2)
+                stroke.draw(draw, [transform.point(*endpoints[0]), transform.point(*endpoints[1])])
         elif value.type == "segment":
-            draw.line(
+            stroke.draw(
+                draw,
                 [transform.point(value.start.x, value.start.y), transform.point(value.end.x, value.end.y)],
-                fill=color,
-                width=2,
             )
         elif value.type == "circle":
             cx, cy = transform.point(value.center.x, value.center.y)
             radius = value.radius * transform.scale
-            draw.ellipse((cx - radius, cy - radius, cx + radius, cy + radius), outline=color, width=2)
+            if stroke.dash is None:
+                box = (cx - radius, cy - radius, cx + radius, cy + radius)
+                draw.ellipse(box, outline=color, width=stroke.pixels)
+            else:
+                turn = [2 * pi * i / 360 for i in range(361)]
+                stroke.draw(draw, [(cx + radius * cos(t), cy + radius * sin(t)) for t in turn])
         elif value.type == "polygon":
             screen_pts = [transform.point(v.x, v.y) for v in value.vertices]
             if len(screen_pts) >= 2:
-                # PIL polygon accepts a flat list of (x, y) tuples
-                draw.polygon(screen_pts, fill=None, outline=color, width=2)
+                stroke.draw(draw, [*screen_pts, screen_pts[0]])
         elif value.type == "point":
             x, y = transform.point(value.x, value.y)
             points.append((x, y, item.object.label, color))
         elif value.type in _CURVE_TYPES:
             for path in curve_polylines(value, transform.bounds):
-                draw.line([transform.point(*point) for point in path], fill=color, width=2)
+                stroke.draw(draw, [transform.point(*point) for point in path])
     font = ImageFont.load_default()
     for x, y, label, color in points:
         draw.ellipse((x - 5, y - 5, x + 5, y + 5), fill=color, outline="white", width=1)
@@ -339,14 +412,9 @@ def _svg_line(
     x2: float,
     y2: float,
     color: str,
-    width: float = 2.25,
+    width: float,
 ) -> str:
     return (
         f'<line x1="{x1:.3f}" y1="{y1:.3f}" x2="{x2:.3f}" y2="{y2:.3f}" '
-        f'stroke="{escape(color)}" stroke-width="{width}"/>'
+        f'stroke="{color}" stroke-width="{width}"/>'
     )
-
-
-def _lighten_for_fill(color: str) -> str:
-    """Return the same color without modification; fill-opacity handles transparency in SVG."""
-    return color

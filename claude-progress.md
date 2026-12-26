@@ -82,3 +82,12 @@ rechazan rectas y sliders degenerados, y validate_construction informa de los
 objetos indefinidos. Verificado con un host simulado en Chrome, no en
 Claude ni ChatGPT. Backend: 415 pruebas y lint correctos.
 Pendiente: superficies, curvas de nivel, sólidos y edición de objetos por MCP.
+
+## Edición y 3D por MCP — completada
+
+Seis herramientas de edición en el registro (mover puntos, propiedades, slider,
+función, razón de homotecia y borrado en cascada) y cinco independientes solo en
+el MCP: evaluar y dibujar superficies, curvas de nivel, y medir y dibujar sólidos.
+contours.py y surface.py portan los algoritmos de TypeScript; ambos comparten
+shared/fixtures/functions/sampling.json. Exportaciones y visor respetan grosor y
+tipo de trazo. Superficies y sólidos siguen fuera de GeometryDocument: F09.

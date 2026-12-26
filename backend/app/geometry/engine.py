@@ -217,16 +217,55 @@ class GeometryGraph:
         if not isinstance(obj, Point):
             raise GeometryValidationError(f"Object '{point_id}' is not a free point")
 
-        updated = obj.model_copy(update={"definition": FreePointDefinition(x=x, y=y)})
-        self._objects_by_id[point_id] = updated
+        return self._update_point(obj, FreePointDefinition(x=x, y=y))
+
+    def move_constrained_point(self, point_id: str, x: float, y: float) -> RecomputeResult:
+        """Slide a point along its parent to the position nearest to (x, y)."""
+
+        if not isfinite(x) or not isfinite(y):
+            raise GeometryValidationError("Point coordinates must be finite")
+        obj = self._objects_by_id.get(point_id)
+        if obj is None:
+            raise GeometryValidationError(f"Unknown point '{point_id}'")
+        definition = obj.definition
+        if isinstance(definition, PointOnLineDefinition):
+            line = self._require_value(point_id, definition.line, "line")
+            if isinstance(line, LineValue):
+                t = -line.b * (x + line.a * line.c) + line.a * (y + line.b * line.c)
+                return self._update_point(obj, definition.model_copy(update={"t": t}))
+        elif isinstance(definition, PointOnSegmentDefinition):
+            segment = self._require_value(point_id, definition.segment, "segment")
+            if isinstance(segment, SegmentValue):
+                return self._update_point(
+                    obj, definition.model_copy(update={"t": _segment_parameter(segment, x, y)})
+                )
+        elif isinstance(definition, PointOnCircleDefinition):
+            circle = self._require_value(point_id, definition.circle, "circle")
+            if isinstance(circle, CircleValue):
+                angle = atan2(y - circle.center.y, x - circle.center.x)
+                return self._update_point(obj, definition.model_copy(update={"angle": angle}))
+        elif isinstance(definition, PointOnArcDefinition):
+            arc = self._require_value(point_id, definition.arc, "arc")
+            if isinstance(arc, ArcValue):
+                angle = _clamp_angle_to_arc(arc, atan2(y - arc.center.y, x - arc.center.x))
+                return self._update_point(obj, definition.model_copy(update={"angle": angle}))
+        else:
+            raise GeometryValidationError(
+                f"Object '{point_id}' is not a point constrained to another object"
+            )
+        raise GeometryValidationError(f"Cannot move '{point_id}': its parent is undefined")
+
+    def _update_point(self, obj: GeometryObject, definition: object) -> RecomputeResult:
+        updated = obj.model_copy(update={"definition": definition})
+        self._objects_by_id[obj.id] = updated
         self._document = self._document.model_copy(
             update={
-                "objects": [updated if candidate.id == point_id else candidate for candidate in self._document.objects]
+                "objects": [updated if candidate.id == obj.id else candidate for candidate in self._document.objects]
             },
             deep=True,
         )
 
-        affected = self._collect_dependants(point_id)
+        affected = self._collect_dependants(obj.id)
         recomputed = self._recompute_ids(affected)
         return RecomputeResult(self.document, self.values, recomputed)
 
@@ -983,6 +1022,16 @@ def _point_on_segment(segment: SegmentValue, t: float) -> PointValue:
         x=_clean_zero(segment.start.x + clamped * (segment.end.x - segment.start.x)),
         y=_clean_zero(segment.start.y + clamped * (segment.end.y - segment.start.y)),
     )
+
+
+def _segment_parameter(segment: SegmentValue, x: float, y: float) -> float:
+    dx = segment.end.x - segment.start.x
+    dy = segment.end.y - segment.start.y
+    length_squared = dx * dx + dy * dy
+    if length_squared <= GEOMETRY_EPSILON * GEOMETRY_EPSILON:
+        return 0.0
+    t = ((x - segment.start.x) * dx + (y - segment.start.y) * dy) / length_squared
+    return min(1.0, max(0.0, t))
 
 
 def _point_on_circle(circle: CircleValue, angle: float) -> PointValue:

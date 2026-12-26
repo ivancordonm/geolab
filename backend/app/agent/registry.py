@@ -20,9 +20,16 @@ class UnknownToolError(ToolRegistryError):
     pass
 
 
+def _describe(errors: list[dict[str, Any]]) -> str:
+    return "; ".join(
+        f"{'.'.join(str(part) for part in error['loc']) or 'input'}: {error['msg']}"
+        for error in errors
+    )
+
+
 class InvalidToolInputError(ToolRegistryError):
     def __init__(self, tool_name: str, errors: list[dict[str, Any]]) -> None:
-        super().__init__(f"Invalid arguments for tool '{tool_name}'")
+        super().__init__(f"Invalid arguments for tool '{tool_name}': {_describe(errors)}")
         self.tool_name = tool_name
         self.errors = errors
 
@@ -82,6 +89,8 @@ class ToolRegistry:
             output = definition.output_model.model_validate(raw_output)
         except ToolRegistryError:
             raise
+        except ValidationError as error:
+            raise ToolExecutionError(_describe(error.errors(include_url=False))) from error
         except (ValueError, TypeError) as error:
             raise ToolExecutionError(str(error)) from error
         return definition, output

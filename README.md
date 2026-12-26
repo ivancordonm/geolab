@@ -240,7 +240,8 @@ Important REST routes:
 MCP is mounted at `POST /mcp`. Its construction tools are stateless: begin with
 `document: null` and pass the returned document to every subsequent call.
 Use the explicit intersection tools rather than calculating coordinates, then
-validate and render the final graph. The repository currently deploys the
+validate and render the final graph. `evaluate_script` builds a whole construction
+in one call. Surfaces, contour plots, and solids are not exposed. The repository currently deploys the
 connector at `https://geolab-seven.vercel.app/mcp`.
 
 ## Checks

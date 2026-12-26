@@ -1,6 +1,7 @@
 """Inline MCP App widget that renders GeoLab graph results as SVG."""
 
-GEOMETRY_WIDGET_URI = "ui://widget/geolab-geometry-v2.html"
+GEOMETRY_WIDGET_URI = "ui://widget/geolab-geometry-v3.html"
+GEOMETRY_SCENE_META_KEY = "geolab/scene"
 GEOMETRY_WIDGET_MIME_TYPE = "text/html;profile=mcp-app"
 
 GEOMETRY_WIDGET_HTML = r"""<!doctype html>
@@ -22,7 +23,9 @@ GEOMETRY_WIDGET_HTML = r"""<!doctype html>
     .grid { stroke: #e8ebf1; stroke-width: 1; }
     .axis { stroke: #a8b0c0; stroke-width: 1.25; }
     .geometry { fill: none; stroke: #2563eb; stroke-width: 2.25; vector-effect: non-scaling-stroke; }
+    .polygon { fill: #2563eb; fill-opacity: .15; stroke-linejoin: round; }
     .point { fill: #2563eb; stroke: #fff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+    .legend { fill: #172033; font-size: 12px; }
     .label { fill: #172033; font-size: 12px; font-weight: 650; paint-order: stroke;
       stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
     @media (prefers-color-scheme: dark) {
@@ -34,6 +37,8 @@ GEOMETRY_WIDGET_HTML = r"""<!doctype html>
       .grid { stroke: #242a35; }
       .axis { stroke: #596274; }
       .geometry { stroke: #60a5fa; }
+      .polygon { fill: #60a5fa; }
+      .legend { fill: #eef2ff; }
       .point { fill: #60a5fa; stroke: #11141a; }
       .label { fill: #eef2ff; stroke: #11141a; }
     }
@@ -51,6 +56,7 @@ GEOMETRY_WIDGET_HTML = r"""<!doctype html>
     const WIDTH = 720, HEIGHT = 440, MARGIN = 34;
     const canvas = document.getElementById("canvas");
     const meta = document.getElementById("meta");
+    const SCENE_KEY = "geolab/scene";
     const svgNS = "http://www.w3.org/2000/svg";
 
     function el(name, attrs = {}) {
@@ -107,19 +113,20 @@ GEOMETRY_WIDGET_HTML = r"""<!doctype html>
       return points.slice(0, 2);
     }
 
-    function render(data) {
+    function render(data, scene) {
       const graph = graphFrom(data);
-      const objects = graph
-        ? (graph.objects || []).filter(item => item.object?.visible !== false && item.value?.type !== "undefined")
-        : [];
-      if (graph) meta.textContent = `${objects.length} object${objects.length === 1 ? "" : "s"} · revision ${graph.revision ?? 0}`;
+      const visible = (graph?.objects || []).filter(item => item.object?.visible !== false);
+      const objects = visible.filter(item => item.value?.type !== "undefined");
+      const undefinedCount = visible.length - objects.length;
+      if (graph) meta.textContent = `${objects.length} object${objects.length === 1 ? "" : "s"} · revision ${graph.revision ?? 0}`
+        + (undefinedCount ? ` · ${undefinedCount} undefined` : "");
       if (!objects.length) {
         canvas.className = "empty";
         canvas.textContent = "This construction does not contain visible objects yet.";
         return;
       }
 
-      const box = boundsFor(objects);
+      const box = scene?.bounds || boundsFor(objects);
       const scale = Math.min((WIDTH - 2 * MARGIN) / (box.maxX - box.minX), (HEIGHT - 2 * MARGIN) / (box.maxY - box.minY));
       const cx = (box.minX + box.maxX) / 2, cy = (box.minY + box.maxY) / 2;
       const sx = x => WIDTH / 2 + (x - cx) * scale;
@@ -134,7 +141,7 @@ GEOMETRY_WIDGET_HTML = r"""<!doctype html>
       for (let y = Math.ceil(box.minY / gridStep) * gridStep; y <= box.maxY; y += gridStep)
         svg.appendChild(el("line", { x1: MARGIN, y1: sy(y), x2: WIDTH - MARGIN, y2: sy(y), class: Math.abs(y) < 1e-9 ? "axis" : "grid" }));
 
-      const pointLabels = [];
+      const pointLabels = [], legend = [];
       for (const item of objects) {
         const value = item.value, object = item.object || {}, color = object.style?.color || null;
         const style = color ? `stroke:${color}` : null;
@@ -147,7 +154,16 @@ GEOMETRY_WIDGET_HTML = r"""<!doctype html>
           svg.appendChild(el("circle", { cx: sx(value.center.x), cy: sy(value.center.y), r: value.radius * scale, class: "geometry", ...(style ? { style } : {}) }));
         } else if (value.type === "polygon" && Array.isArray(value.vertices) && value.vertices.length >= 2) {
           const pts = value.vertices.map(v => `${sx(v.x).toFixed(2)},${sy(v.y).toFixed(2)}`).join(" ");
-          svg.appendChild(el("polygon", { points: pts, fill: color, "fill-opacity": "0.15", stroke: color, "stroke-width": "2.25", "stroke-linejoin": "round" }));
+          svg.appendChild(el("polygon", { points: pts, class: "geometry polygon", ...(color ? { style: `stroke:${color};fill:${color}` } : {}) }));
+        } else if (scene?.curves?.[object.id]) {
+          // Arcs, conics, and functions arrive already sampled by the deterministic engine.
+          for (const path of scene.curves[object.id]) {
+            const pts = path.map(([x, y]) => `${sx(x).toFixed(2)},${sy(y).toFixed(2)}`).join(" ");
+            svg.appendChild(el("polyline", { points: pts, class: "geometry", ...(style ? { style } : {}) }));
+          }
+        } else if (value.type === "scalar") {
+          const unit = object.definition?.type === "angle" ? "°" : "";
+          legend.push(`${object.label || object.id} = ${Number(value.value.toPrecision(6))}${unit}`);
         } else if (value.type === "point") {
           pointLabels.push({ value, object, color });
         }
@@ -158,16 +174,50 @@ GEOMETRY_WIDGET_HTML = r"""<!doctype html>
         label.textContent = object.label || object.id || "";
         svg.appendChild(label);
       }
+      legend.forEach((text, index) => {
+        const line = el("text", { x: 12, y: 20 + index * 16, class: "legend" });
+        line.textContent = text;
+        svg.appendChild(line);
+      });
       canvas.className = "";
       canvas.replaceChildren(svg);
     }
 
+    // MCP Apps lifecycle: the host stays silent until the view completes this handshake.
+    const INITIALIZE_ID = 1;
+    const send = message => window.parent.postMessage({ jsonrpc: "2.0", ...message }, "*");
+
     window.addEventListener("message", event => {
-      if (event.source !== window.parent || event.data?.jsonrpc !== "2.0") return;
-      if (event.data.method === "ui/notifications/tool-result") render(event.data.params?.structuredContent);
+      const message = event.data;
+      if (event.source !== window.parent || message?.jsonrpc !== "2.0") return;
+      if (message.id === INITIALIZE_ID && !message.method) {
+        if (!message.result) return;
+        send({ method: "ui/notifications/initialized", params: {} });
+        const root = document.documentElement;
+        new ResizeObserver(() => send({
+          method: "ui/notifications/size-changed",
+          params: { width: root.clientWidth, height: Math.ceil(document.body.getBoundingClientRect().height) },
+        })).observe(document.body);
+      } else if (message.method === "ui/notifications/tool-result") {
+        render(message.params?.structuredContent, message.params?._meta?.[SCENE_KEY]);
+      } else if (message.method === "ping" || message.method === "ui/resource-teardown") {
+        send({ id: message.id, result: {} });
+      }
     }, { passive: true });
 
-    if (window.openai?.toolOutput) render(window.openai.toolOutput);
+    send({ id: INITIALIZE_ID, method: "ui/initialize", params: {
+      protocolVersion: "2026-01-26",
+      appInfo: { name: "GeoLab geometry viewer", version: "3.0.0" },
+      appCapabilities: { availableDisplayModes: ["inline"] },
+    } });
+
+    // ChatGPT also exposes the result directly, possibly after the first paint.
+    const renderOpenAi = () => {
+      if (window.openai?.toolOutput)
+        render(window.openai.toolOutput, window.openai.toolResponseMetadata?.[SCENE_KEY]);
+    };
+    window.addEventListener("openai:set_globals", renderOpenAi, { passive: true });
+    renderOpenAi();
   </script>
 </body>
 </html>"""

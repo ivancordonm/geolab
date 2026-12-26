@@ -234,7 +234,6 @@ its own commit pushed to `main`.
   `POST /agent/execute-tool` share one in-memory workspace per process; it is
   not user-scoped nor durable. MCP construction tools are stateless and do
   not use it. Cloud documents live in PostgreSQL and are unaffected.
-- **Backend SVG/PNG exports do not draw arcs yet** (the interactive frontend does).
 - **No pagination for cloud document lists.**
 - **No realtime collaboration, formal prover, sandboxed Python, or 3D.**
 

@@ -241,7 +241,10 @@ MCP is mounted at `POST /mcp`. Its construction tools are stateless: begin with
 `document: null` and pass the returned document to every subsequent call.
 Use the explicit intersection tools rather than calculating coordinates, then
 validate and render the final graph. `evaluate_script` builds a whole construction
-in one call. Surfaces, contour plots, and solids are not exposed. The repository currently deploys the
+in one call. `move_point`, `update_*`, and `delete_object` edit a document in place.
+`render_surface`, `render_contours`, `evaluate_surface`, `measure_solid`, and
+`render_solid` are standalone: they return numbers or a PNG and never touch the
+document. The repository currently deploys the
 connector at `https://geolab-seven.vercel.app/mcp`.
 
 ## Checks

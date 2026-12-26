@@ -51,7 +51,7 @@ def test_mcp_lists_registered_tools_with_safety_annotations(mcp_client: TestClie
 
     assert response.status_code == 200
     tools = {tool["name"]: tool for tool in response.json()["result"]["tools"]}
-    assert len(tools) == 50
+    assert len(tools) == 61
     # The document schema must stay an outline, not be repeated in full per tool.
     assert len(response.content) < 100_000
     assert {
@@ -308,3 +308,175 @@ def test_mcp_render_sends_curves_to_the_viewer_only(mcp_client: TestClient) -> N
     assert scene["bounds"]["minX"] < -5
     assert "curves" not in result["structuredContent"]
     assert "curves" not in result["content"][0]["text"]
+
+
+EDITABLE = """
+O = Point(0, 0)
+A = Point(4, 0)
+B = Point(0, 4)
+l = Line(O, A)
+s = Segment(O, A)
+c = Circle(O, A)
+r = Arc(A, (3, 3), B)
+onl = Point(l)
+ons = Point(s)
+onc = Point(c)
+onr = Point(r)
+M = Midpoint(A, B)
+k = Slider(1, 5, 2, 1)
+ck = Circle(O, k)
+f = Function(x^2)
+h = Homothety(O, s, 2)
+hp = Homothety(O, A, B)
+"""
+
+
+def value_of(result: dict[str, Any], object_id: str) -> dict[str, Any]:
+    graph = result["structuredContent"]["graph"]
+    return graph["objects"][graph["idMap"][object_id]]["value"]
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "check", "expected"),
+    [
+        ("move_point", {"object_id": "A", "x": 8, "y": 2}, "M", {"x": 4, "y": 3}),
+        ("move_point", {"object_id": "onl", "x": -7, "y": 5}, "onl", {"x": -7, "y": 0}),
+        ("move_point", {"object_id": "ons", "x": 3, "y": 5}, "ons", {"x": 3, "y": 0}),
+        ("move_point", {"object_id": "ons", "x": 99, "y": 0}, "ons", {"x": 4, "y": 0}),
+        ("move_point", {"object_id": "onc", "x": 0, "y": -9}, "onc", {"x": 0, "y": -4}),
+        ("move_point", {"object_id": "onr", "x": 9, "y": -1}, "onr", {"x": 4, "y": 0}),
+        ("update_slider", {"object_id": "k", "value": 3}, "ck", {"radius": 3}),
+        ("update_slider", {"object_id": "k", "value": 9, "max_value": 10}, "ck", {"radius": 9}),
+        ("update_function", {"object_id": "f", "expression": "x + 1"}, "f", {"expression": "x + 1"}),
+        ("update_homothety_ratio", {"object_id": "h", "ratio": 3}, "h", {"end": {"x": 12, "y": 0}}),
+        ("update_homothety_ratio", {"object_id": "hp", "ratio": -1}, "hp", {"x": -4, "y": 0}),
+    ],
+)
+def test_mcp_edits_recompute_dependants(
+    mcp_client: TestClient, tool: str, arguments: dict[str, Any], check: str, expected: dict[str, Any]
+) -> None:
+    document = script_document(mcp_client, EDITABLE)
+    result = call_tool(mcp_client, tool, {"document": document, **arguments}, 60)
+    value = value_of(result, check)
+    for key, wanted in expected.items():
+        assert value[key] == (pytest.approx(wanted, abs=1e-9) if isinstance(wanted, (int, float)) else wanted)
+    # The returned document must reproduce the edit on its own.
+    again = call_tool(mcp_client, "render_current_graph", {"document": result["structuredContent"]["document"]}, 61)
+    assert value_of({"structuredContent": {"graph": again["structuredContent"]}}, check) == value
+
+
+def test_mcp_updates_presentation_and_keeps_omitted_properties(mcp_client: TestClient) -> None:
+    document = script_document(mcp_client, EDITABLE)
+    first = call_tool(
+        mcp_client, "update_object", {"object_id": "s", "color": "#ff0000", "document": document}, 62
+    )
+    second = call_tool(
+        mcp_client,
+        "update_object",
+        {
+            "object_id": "s",
+            "label": "base",
+            "stroke_dash": "dashed",
+            "stroke_width": 4,
+            "document": first["structuredContent"]["document"],
+        },
+        63,
+    )["structuredContent"]
+    updated = second["updatedObject"]
+    assert updated["label"] == "base"
+    assert (updated["style"]["color"], updated["style"]["strokeWidth"]) == ("#ff0000", 4)
+    svg = call_tool(mcp_client, "export_svg", {"document": second["document"]}, 64)
+    text = svg["content"][1]["resource"]["text"]
+    assert 'stroke="#ff0000" stroke-width="4" stroke-dasharray="10 6"' in text
+    hidden = call_tool(
+        mcp_client, "update_object", {"object_id": "base", "visible": False, "document": second["document"]}, 65
+    )
+    svg = call_tool(mcp_client, "export_svg", {"document": hidden["structuredContent"]["document"]}, 66)
+    assert "#ff0000" not in svg["content"][1]["resource"]["text"]
+
+
+def test_mcp_delete_cascades_and_cleans_groups(mcp_client: TestClient) -> None:
+    document = script_document(mcp_client, "s = Segment((0, 0), (1, 1))\nQ = Point(5, 5)")
+    assert document["groups"]
+    content = call_tool(mcp_client, "delete_object", {"object_id": "A", "document": document}, 67)["structuredContent"]
+    assert content["deletedIds"] == ["A", "s"]
+    assert [item["id"] for item in content["document"]["objects"]] == ["B", "Q"]
+    assert content["document"]["groups"] == []
+
+
+def test_mcp_edit_reports_dependants_that_became_undefined(mcp_client: TestClient) -> None:
+    document = script_document(mcp_client, EDITABLE)
+    content = call_tool(
+        mcp_client, "move_point", {"object_id": "A", "x": 0, "y": 0, "document": document}, 68
+    )["structuredContent"]
+    assert {"l", "onl"} <= {item["id"] for item in content["undefinedObjects"]}
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "message"),
+    [
+        ("move_point", {"object_id": "M", "x": 0, "y": 0}, "derived from other objects"),
+        ("move_point", {"object_id": "l", "x": 0, "y": 0}, "must be a point"),
+        ("update_object", {"object_id": "A"}, "at least one property"),
+        ("update_object", {"object_id": "A", "color": "red\" onload=\"x"}, "color"),
+        ("update_object", {"object_id": "A", "label": "B"}, "labels must be unique"),
+        ("update_object", {"object_id": "A", "label": " "}, "must not be blank"),
+        ("update_slider", {"object_id": "k", "value": 9}, "between min and max"),
+        ("update_function", {"object_id": "f", "expression": "x + y"}, "Only the real variable x"),
+        ("update_homothety_ratio", {"object_id": "h", "ratio": 0}, "zero homothety ratio"),
+        ("update_homothety_ratio", {"object_id": "A", "ratio": 2}, "is not a homothety"),
+        ("delete_object", {"object_id": "nope"}, "Unknown geometry object"),
+    ],
+)
+def test_mcp_rejects_invalid_edits(
+    mcp_client: TestClient, tool: str, arguments: dict[str, Any], message: str
+) -> None:
+    document = script_document(mcp_client, EDITABLE)
+    assert message in call_error(mcp_client, tool, {"document": document, **arguments})
+
+
+def test_mcp_surface_tools(mcp_client: TestClient) -> None:
+    values = call_tool(
+        mcp_client,
+        "evaluate_surface",
+        {"expression": "a/x + y", "parameters": {"a": 2}, "points": [{"x": 1, "y": 3}, {"x": 0, "y": 0}]},
+        70,
+    )["structuredContent"]["values"]
+    assert [item["z"] for item in values] == [5, None]
+
+    surface = call_tool(mcp_client, "render_surface", {"expression": "x*y", "x_max": 2, "x_min": -2}, 71)
+    assert surface["content"][0]["mimeType"] == "image/png"
+    assert surface["structuredContent"] == {"minZ": -10, "maxZ": 10, "skippedCells": 0}
+
+    contours = call_tool(mcp_client, "render_contours", {"expression": "x^2+y^2", "levels": [4, -1]}, 72)
+    assert contours["content"][0]["type"] == "image"
+    found = [curve["segmentCount"] > 0 for curve in contours["structuredContent"]["curves"]]
+    assert found == [True, False]
+
+
+def test_mcp_solid_tools(mcp_client: TestClient) -> None:
+    arguments = {"kind": "prism", "width": 1, "depth": 2, "height": 3}
+    measured = call_tool(mcp_client, "measure_solid", arguments, 73)["structuredContent"]
+    assert (measured["area"], measured["volume"]) == (22, 6)
+    rendered = call_tool(mcp_client, "render_solid", arguments, 74)
+    assert rendered["content"][0]["mimeType"] == "image/png"
+    assert rendered["structuredContent"] == measured
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "message"),
+    [
+        ("measure_solid", {"kind": "sphere", "radius": 1, "height": 2}, "requires exactly: radius"),
+        ("measure_solid", {"kind": "cone", "radius": 1}, "requires exactly: radius, height"),
+        ("render_solid", {"kind": "sphere", "radius": -1}, "positive numbers"),
+        ("render_surface", {"expression": "2x"}, "explicit products"),
+        ("render_surface", {"expression": "x", "x_min": 1, "x_max": 1}, "min < max"),
+        ("render_surface", {"expression": "x", "resolution": 500}, "less than or equal to 128"),
+        ("render_contours", {"expression": "x", "levels": []}, "between 1 and 10"),
+        ("render_surface", {"expression": "ln(-1)"}, "undefined over the whole domain"),
+    ],
+)
+def test_mcp_rejects_invalid_3d_input(
+    mcp_client: TestClient, tool: str, arguments: dict[str, Any], message: str
+) -> None:
+    assert message in call_error(mcp_client, tool, arguments)

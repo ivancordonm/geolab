@@ -14,6 +14,7 @@ from app.geometry.models import (
     GeometryDocument,
     GeometryModel,
     GeometryObject,
+    StrokeDash,
 )
 
 
@@ -311,6 +312,47 @@ class PolygonVertexConstructionInput(GeometryModel):
     index: int
 
 
+class MovePointInput(GeometryModel):
+    object_id: str
+    x: float
+    y: float
+
+
+class UpdateObjectInput(GeometryModel):
+    """Omitted properties keep their current value."""
+
+    object_id: str
+    label: str | None = None
+    visible: bool | None = None
+    color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    stroke_width: float | None = Field(default=None, ge=0.5, le=20)
+    stroke_dash: StrokeDash | None = None
+
+
+class UpdateSliderInput(GeometryModel):
+    """Omitted properties keep their current value."""
+
+    object_id: str
+    value: float | None = None
+    min: float | None = None
+    max: float | None = None
+    step: float | None = None
+
+
+class UpdateFunctionInput(GeometryModel):
+    object_id: str
+    expression: str
+
+
+class UpdateHomothetyRatioInput(GeometryModel):
+    object_id: str
+    ratio: float
+
+
+class DeleteObjectInput(GeometryModel):
+    object_id: str
+
+
 class ValidateConstructionInput(GeometryModel):
     document: GeometryDocument | None = None
 
@@ -332,6 +374,19 @@ class UndefinedObjectView(GeometryModel):
     id: str
     code: str
     message: str
+
+
+class UpdateToolOutput(GeometryModel):
+    revision: int
+    updated_object: GeometryObject
+    undefined_objects: tuple[UndefinedObjectView, ...]
+    graph: GraphView
+
+
+class DeleteToolOutput(GeometryModel):
+    revision: int
+    deleted_ids: tuple[str, ...]
+    graph: GraphView
 
 
 class ValidationToolOutput(GeometryModel):

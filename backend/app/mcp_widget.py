@@ -56,6 +56,7 @@ GEOMETRY_WIDGET_HTML = r"""<!doctype html>
     const WIDTH = 720, HEIGHT = 440, MARGIN = 34;
     const canvas = document.getElementById("canvas");
     const meta = document.getElementById("meta");
+    const DASHES = { dashed: "stroke-dasharray:10 6", dotted: "stroke-dasharray:.5 7;stroke-linecap:round" };
     const SCENE_KEY = "geolab/scene";
     const svgNS = "http://www.w3.org/2000/svg";
 
@@ -144,7 +145,11 @@ GEOMETRY_WIDGET_HTML = r"""<!doctype html>
       const pointLabels = [], legend = [];
       for (const item of objects) {
         const value = item.value, object = item.object || {}, color = object.style?.color || null;
-        const style = color ? `stroke:${color}` : null;
+        const style = [
+          color && `stroke:${color}`,
+          object.style?.strokeWidth && `stroke-width:${object.style.strokeWidth}`,
+          DASHES[object.style?.strokeDash],
+        ].filter(Boolean).join(";");
         if (value.type === "line") {
           const ends = lineEndpoints(value, box);
           if (ends.length === 2) svg.appendChild(el("line", { x1: sx(ends[0].x), y1: sy(ends[0].y), x2: sx(ends[1].x), y2: sy(ends[1].y), class: "geometry", ...(style ? { style } : {}) }));
@@ -154,7 +159,7 @@ GEOMETRY_WIDGET_HTML = r"""<!doctype html>
           svg.appendChild(el("circle", { cx: sx(value.center.x), cy: sy(value.center.y), r: value.radius * scale, class: "geometry", ...(style ? { style } : {}) }));
         } else if (value.type === "polygon" && Array.isArray(value.vertices) && value.vertices.length >= 2) {
           const pts = value.vertices.map(v => `${sx(v.x).toFixed(2)},${sy(v.y).toFixed(2)}`).join(" ");
-          svg.appendChild(el("polygon", { points: pts, class: "geometry polygon", ...(color ? { style: `stroke:${color};fill:${color}` } : {}) }));
+          svg.appendChild(el("polygon", { points: pts, class: "geometry polygon", style: color ? `${style};fill:${color}` : style }));
         } else if (scene?.curves?.[object.id]) {
           // Arcs, conics, and functions arrive already sampled by the deterministic engine.
           for (const path of scene.curves[object.id]) {

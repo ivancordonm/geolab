@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import base64
+import json
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Annotated, Any, Literal
 
 from mcp.server.fastmcp import FastMCP
@@ -15,15 +18,24 @@ from mcp.types import (
     ToolAnnotations,
 )
 
-from pydantic import WithJsonSchema
+from pydantic import Field, WithJsonSchema
 
 from app.agent.tools import (
     create_geometry_tool_registry,
     graph_view_from_access_map,
     undefined_objects_from_access_map,
 )
-from app.geometry.models import Coordinate, GeometryDocument, GeometryViewport
+from app.geometry.bivariate import compile_bivariate
+from app.geometry.contours import sample_contours
+from app.geometry.models import Coordinate, GeometryDocument, GeometryViewport, StrokeDash
 from app.geometry.rendering import render_graph_png, render_graph_svg, render_scene
+from app.geometry.rendering3d import (
+    render_contours_png,
+    render_solid_png,
+    render_surface_png,
+)
+from app.geometry.solid import measure_solid as measure_geometry_solid
+from app.geometry.surface import sample_surface
 from app.geometry.script import evaluate_script as evaluate_geometry_script
 from app.geometry.workspace import GeometryWorkspace
 from app.mcp_widget import (
@@ -40,6 +52,8 @@ mcp = FastMCP(
         "pass document=null to start, then pass the exact returned document to the next tool. "
         "Never calculate derived intersection coordinates manually; use the explicit intersection "
         "tools. evaluate_script builds a whole construction in one call and lists every command. "
+        "To modify a figure, prefer the move, update, and delete tools over rebuilding it. Surfaces "
+        "z = f(x, y), their contours, and solids are standalone: they are not part of a document. "
         "Validate the final document, then always call render_current_graph when the user "
         "asks to show, draw, display, or visualize the figure."
     ),
@@ -59,6 +73,18 @@ READ_ONLY = ToolAnnotations(
 CREATE = ToolAnnotations(
     readOnlyHint=False,
     destructiveHint=False,
+    idempotentHint=False,
+    openWorldHint=False,
+)
+UPDATE = ToolAnnotations(
+    readOnlyHint=False,
+    destructiveHint=False,
+    idempotentHint=True,
+    openWorldHint=False,
+)
+DELETE = ToolAnnotations(
+    readOnlyHint=False,
+    destructiveHint=True,
     idempotentHint=False,
     openWorldHint=False,
 )
@@ -770,6 +796,79 @@ def create_polygon_vertex(
     return _mutate(document, "create_polygon_vertex", {"objectId": object_id, "label": label, "polygon": polygon, "index": index})
 
 
+@mcp.tool(annotations=UPDATE)
+def move_point(object_id: str, x: float, y: float, document: Document) -> dict[str, Any]:
+    """Move a free point to (x, y), or slide a point on an object to the nearest position on it."""
+
+    return _mutate(document, "move_point", {"objectId": object_id, "x": x, "y": y})
+
+
+@mcp.tool(annotations=UPDATE)
+def update_object(
+    object_id: str,
+    document: Document,
+    label: str | None = None,
+    visible: bool | None = None,
+    color: str | None = None,
+    stroke_width: float | None = None,
+    stroke_dash: StrokeDash | None = None,
+) -> dict[str, Any]:
+    """Change an object's label, visibility, color (#rrggbb), stroke width (0.5-20), or dash.
+
+    Omitted properties keep their current value.
+    """
+
+    return _mutate(document, "update_object", {
+        "objectId": object_id,
+        "label": label,
+        "visible": visible,
+        "color": color,
+        "strokeWidth": stroke_width,
+        "strokeDash": stroke_dash,
+    })
+
+
+@mcp.tool(annotations=UPDATE)
+def update_slider(
+    object_id: str,
+    document: Document,
+    value: float | None = None,
+    min_value: float | None = None,
+    max_value: float | None = None,
+    step: float | None = None,
+) -> dict[str, Any]:
+    """Change a slider and recompute everything it drives. Omitted properties are kept."""
+
+    return _mutate(document, "update_slider", {
+        "objectId": object_id,
+        "value": value,
+        "min": min_value,
+        "max": max_value,
+        "step": step,
+    })
+
+
+@mcp.tool(annotations=UPDATE)
+def update_function(object_id: str, expression: str, document: Document) -> dict[str, Any]:
+    """Replace the expression of an existing function graph y = f(x)."""
+
+    return _mutate(document, "update_function", {"objectId": object_id, "expression": expression})
+
+
+@mcp.tool(annotations=UPDATE)
+def update_homothety_ratio(object_id: str, ratio: float, document: Document) -> dict[str, Any]:
+    """Set the numeric ratio of an existing homothety."""
+
+    return _mutate(document, "update_homothety_ratio", {"objectId": object_id, "ratio": ratio})
+
+
+@mcp.tool(annotations=DELETE)
+def delete_object(object_id: str, document: Document) -> dict[str, Any]:
+    """Delete an object and every object that depends on it; `deletedIds` lists them all."""
+
+    return _mutate(document, "delete_object", {"objectId": object_id})
+
+
 @mcp.tool(
     description=(
         "Checks geometric consistency only. Does not render anything. `valid` is false when any "
@@ -868,6 +967,192 @@ def export_json(document: Document) -> CallToolResult:
             )
         ]
     )
+
+
+_BIVARIATE_ERRORS = {
+    "invalid_definition": (
+        "Invalid domain or parameters: each interval needs min < max, and parameter names must be "
+        "lowercase identifiers that do not shadow x, y, pi, e, or a function"
+    ),
+    "invalid_expression": (
+        "Invalid expression: use x, y, pi, e, parameters, + - * / ^ with explicit products, and "
+        "sin, cos, tan, exp, ln, log, sqrt, abs"
+    ),
+    "complexity_limit": "The expression is too long",
+    "invalid_levels": "Provide between 1 and 10 distinct finite levels",
+    "empty_surface": "The function is undefined over the whole domain",
+    "invalid_solid": "Dimensions must be positive numbers with a finite area and volume",
+}
+
+Resolution = Annotated[int, Field(ge=3, le=128)]
+Elevation = Annotated[float, Field(ge=5, le=85)]
+Parameters = dict[str, float] | None
+
+
+@contextmanager
+def _explained_errors() -> Iterator[None]:
+    """Translate the stable codes of the numeric modules into actionable messages."""
+
+    try:
+        yield
+    except ValueError as error:
+        raise ValueError(_BIVARIATE_ERRORS.get(str(error), str(error))) from error
+
+
+def _bivariate(
+    expression: str,
+    x_min: float,
+    x_max: float,
+    y_min: float,
+    y_max: float,
+    parameters: Parameters,
+) -> dict[str, Any]:
+    return {
+        "version": 1,
+        "expression": expression,
+        "domain": {"x": [x_min, x_max], "y": [y_min, y_max]},
+        "parameters": parameters or {},
+    }
+
+
+def _image_result(png: bytes, summary: dict[str, Any]) -> CallToolResult:
+    return CallToolResult(
+        content=[
+            ImageContent(type="image", data=base64.b64encode(png).decode("ascii"), mimeType="image/png"),
+            TextContent(type="text", text=json.dumps(summary)),
+        ],
+        structuredContent=summary,
+    )
+
+
+@mcp.tool(annotations=READ_ONLY)
+def evaluate_surface(
+    expression: str,
+    points: Annotated[list[Coordinate], Field(min_length=1, max_length=256)],
+    parameters: Parameters = None,
+) -> dict[str, Any]:
+    """Evaluate z = f(x, y) at up to 256 points; z is null where the function is undefined."""
+
+    with _explained_errors():
+        xs, ys = [point.x for point in points], [point.y for point in points]
+        evaluate = compile_bivariate(
+            _bivariate(expression, min(xs) - 1, max(xs) + 1, min(ys) - 1, max(ys) + 1, parameters)
+        )
+    return {"values": [{"x": x, "y": y, "z": evaluate(x, y)} for x, y in zip(xs, ys)]}
+
+
+@mcp.tool(annotations=READ_ONLY)
+def render_surface(
+    expression: str,
+    x_min: float = -5,
+    x_max: float = 5,
+    y_min: float = -5,
+    y_max: float = 5,
+    parameters: Parameters = None,
+    resolution: Resolution = 48,
+    azimuth: float = -60,
+    elevation: Elevation = 30,
+) -> CallToolResult:
+    """Draw the surface z = f(x, y) over a rectangle as a PNG, viewed from azimuth/elevation degrees.
+
+    Use explicit products (2*x). Heights are scaled to fit. `minZ` and `maxZ` are taken from the
+    samples, so they are not exact extrema; `skippedCells` counts cells at gaps or poles.
+    """
+
+    with _explained_errors():
+        definition = _bivariate(expression, x_min, x_max, y_min, y_max, parameters)
+        surface = sample_surface(definition, resolution)
+        png = render_surface_png(surface, definition, azimuth, elevation)
+    return _image_result(
+        png,
+        {"minZ": surface.min_z, "maxZ": surface.max_z, "skippedCells": surface.skipped_cells},
+    )
+
+
+@mcp.tool(annotations=READ_ONLY)
+def render_contours(
+    expression: str,
+    levels: list[float],
+    x_min: float = -5,
+    x_max: float = 5,
+    y_min: float = -5,
+    y_max: float = 5,
+    parameters: Parameters = None,
+    resolution: Resolution = 64,
+) -> CallToolResult:
+    """Draw the level curves f(x, y) = level (1 to 10 levels) over a rectangle as a PNG.
+
+    `segmentCount` is 0 for levels not found. Features smaller than the grid steps `dx` and `dy`
+    can be missed; isolated points and flat regions are not drawn.
+    """
+
+    with _explained_errors():
+        definition = _bivariate(expression, x_min, x_max, y_min, y_max, parameters)
+        contours = sample_contours(definition, resolution, levels)
+        png = render_contours_png(contours, definition)
+    return _image_result(
+        png,
+        {
+            "dx": contours.dx,
+            "dy": contours.dy,
+            "curves": [
+                {"level": curve.level, "segmentCount": len(curve.segments)} for curve in contours.curves
+            ],
+        },
+    )
+
+
+SolidKind = Literal["sphere", "cylinder", "cone", "prism"]
+_SOLID_DIMENSIONS: dict[str, tuple[str, ...]] = {
+    "sphere": ("radius",),
+    "cylinder": ("radius", "height"),
+    "cone": ("radius", "height"),
+    "prism": ("width", "depth", "height"),
+}
+
+
+def _solid(kind: str, **dimensions: float | None) -> dict[str, Any]:
+    given = {name: value for name, value in dimensions.items() if value is not None}
+    if set(given) != set(_SOLID_DIMENSIONS[kind]):
+        raise ValueError(f"A {kind} requires exactly: {', '.join(_SOLID_DIMENSIONS[kind])}")
+    return {"kind": kind, **given}
+
+
+@mcp.tool(annotations=READ_ONLY)
+def measure_solid(
+    kind: SolidKind,
+    radius: float | None = None,
+    height: float | None = None,
+    width: float | None = None,
+    depth: float | None = None,
+) -> dict[str, Any]:
+    """Compute the total surface area and volume of a closed solid.
+
+    sphere: radius. cylinder and cone (right circular): radius, height. prism (rectangular):
+    width, depth, height.
+    """
+
+    with _explained_errors():
+        solid = _solid(kind, radius=radius, height=height, width=width, depth=depth)
+        return {"solid": solid, **measure_geometry_solid(solid)}
+
+
+@mcp.tool(annotations=READ_ONLY)
+def render_solid(
+    kind: SolidKind,
+    radius: float | None = None,
+    height: float | None = None,
+    width: float | None = None,
+    depth: float | None = None,
+    azimuth: float = -60,
+    elevation: Elevation = 25,
+) -> CallToolResult:
+    """Draw a solid as a PNG with its area and volume. Same dimensions as measure_solid."""
+
+    with _explained_errors():
+        solid = _solid(kind, radius=radius, height=height, width=width, depth=depth)
+        png = render_solid_png(solid, azimuth, elevation)
+        return _image_result(png, {"solid": solid, **measure_geometry_solid(solid)})
 
 
 mcp_http_app = mcp.streamable_http_app()
